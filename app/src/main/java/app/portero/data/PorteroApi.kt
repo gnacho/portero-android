@@ -35,6 +35,13 @@ class HttpStatusException(
     /** Blocked or throttled: ask again, but only when told to. */
     val isThrottled: Boolean get() = code == 429 || code == 503
 
+    /**
+     * Somebody else is already talking. The doorbell has one two-way audio
+     * channel, so a second phone or the official app holding it is a normal
+     * thing to run into, and the answer is to wait rather than to worry.
+     */
+    val isChannelBusy: Boolean get() = code == 409
+
     companion object {
         fun from(response: Response): HttpStatusException {
             val retry = response.header("Retry-After")?.trim()?.toLongOrNull()
@@ -53,7 +60,7 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
             .header("Authorization", "Bearer ${server.token}")
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("devices ${response.code}")
+            if (!response.isSuccessful) throw HttpStatusException.from(response)
             return json.decodeFromString<List<Device>>(response.body.string())
         }
     }
@@ -64,7 +71,7 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
             .header("Authorization", "Bearer ${server.token}")
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("snapshot ${response.code}")
+            if (!response.isSuccessful) throw HttpStatusException.from(response)
             return response.body.bytes()
         }
     }
@@ -104,7 +111,7 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
             .header("Authorization", "Bearer ${server.token}")
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("state ${response.code}")
+            if (!response.isSuccessful) throw HttpStatusException.from(response)
             val body = response.body.string()
             return json.decodeFromString<CallEvent>(body)
         }
@@ -118,7 +125,7 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
             .post(payload)
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("action ${response.code}")
+            if (!response.isSuccessful) throw HttpStatusException.from(response)
         }
     }
 
@@ -145,7 +152,7 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     android.util.Log.i("PorteroApi", "talk closed with ${it.code}")
-                    onDone(if (it.isSuccessful) null else IOException("talk ${it.code}"))
+                    onDone(if (it.isSuccessful) null else HttpStatusException.from(it))
                 }
             }
         })
