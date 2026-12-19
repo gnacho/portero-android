@@ -91,7 +91,27 @@ class CallViewModel(
     }
 
 
-    fun answer() = action(CallAction.ANSWER)
+    // Answering the door means talking to whoever is standing there, so it opens
+    // the microphone with the call. Leaving that to a second button means the
+    // visitor talks into a silent intercom while only this side knows the call
+    // is up, and at the door nobody goes looking for a second button.
+    //
+    // Neither half waits for the other. startTalk is local and immediate: the
+    // recorder opens or it does not, and the result only changes what the
+    // screen says afterwards. Chaining the action behind audio setup was the
+    // mistake made and fixed on the web in gnacho/portero#57.
+    fun answer() {
+        if (_state.value.busy) return
+        val listening = _state.value.microphone || startTalk()
+        action(
+            CallAction.ANSWER,
+            // A microphone that will not open is worth saying, but it is not a
+            // failed answer: the call is up and the visitor can be heard.
+            success = if (listening) "Llamada contestada" else "Llamada contestada, sin micrófono",
+            // An answer that did not arrive leaves no channel to talk into.
+            onFailure = { stopTalk("answer failed") },
+        )
+    }
 
     fun hangup() {
         stopTalk("hangup")
@@ -105,17 +125,19 @@ class CallViewModel(
 
     fun openDoor() = action(CallAction.OPEN)
 
-    private fun action(action: CallAction) {
+    private fun action(action: CallAction, success: String? = null, onFailure: () -> Unit = {}) {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, message = null)
         viewModelScope.launch {
             val error = runCatching {
                 withContext(Dispatchers.IO) { api.action(server, action) }
             }.exceptionOrNull()
+            if (error != null) onFailure()
             _state.value = _state.value.copy(
                 busy = false,
                 message = when {
                     error != null -> friendlyError(error)
+                    success != null -> success
                     action == CallAction.OPEN -> "Puerta abierta"
                     action == CallAction.HANGUP -> "Llamada colgada"
                     action == CallAction.REJECT -> "Llamada rechazada"
@@ -151,11 +173,20 @@ class CallViewModel(
             stopTalk("user toggled off")
             return
         }
-        if (!mic.start()) {
+        if (!startTalk()) {
             _state.value = _state.value.copy(message = "No se pudo abrir el micrófono")
             return
         }
-        _state.value = _state.value.copy(microphone = true, message = "Hablando…")
+        _state.value = _state.value.copy(message = "Hablando…")
+    }
+
+    // startTalk opens the recorder and streams it to the intercom. It says
+    // whether the microphone is on and nothing else: the wording belongs to
+    // whoever asked, because pressing the mic button and answering a call are
+    // not the same piece of news.
+    private fun startTalk(): Boolean {
+        if (!mic.start()) return false
+        _state.value = _state.value.copy(microphone = true)
         talkCall = api.startTalk(server, mic.body()) { error ->
             mic.stop()
             talkCall = null
@@ -171,6 +202,7 @@ class CallViewModel(
                 },
             )
         }
+        return true
     }
 
     private fun stopTalk(reason: String = "unknown") {
