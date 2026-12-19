@@ -3,6 +3,7 @@ package app.portero
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.portero.data.CallAction
+import app.portero.data.HttpStatusException
 import app.portero.data.PorteroApi
 import app.portero.data.Server
 import app.portero.media.MicStreamer
@@ -89,7 +90,14 @@ class CallViewModel(
 
     private fun friendlyError(error: Throwable): String {
         val text = error.message.orEmpty()
+        val status = error as? HttpStatusException
         return when {
+            // The server distinguishes these on purpose, and a bare number
+            // explains nothing: 409 is somebody else on the intercom, which is
+            // a wait, and 401 is a settings problem, which is not.
+            status?.isChannelBusy == true -> "Ya hay alguien hablando por el portero"
+            status?.isAuthFailure == true -> "El servidor ha rechazado el token: revísalo en los ajustes"
+            status?.isThrottled == true -> "El servidor ha bloqueado este teléfono un rato por intentos fallidos"
             text.contains("not verified") || text.contains("certificate") ->
                 "Certificado no válido: el dominio apunta a otro servidor (DNS)"
             text.contains("Unable to resolve host") ->
@@ -119,6 +127,9 @@ class CallViewModel(
                 message = when {
                     error == null -> null
                     error.message == "Canceled" -> "Audio: cancelado"
+                    // Already a sentence about the intercom: prefixing it with
+                    // "Audio:" would read like a fault report.
+                    error is HttpStatusException -> friendlyError(error)
                     else -> "Audio: ${friendlyError(error)}"
                 },
             )
