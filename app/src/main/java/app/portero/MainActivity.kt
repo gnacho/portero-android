@@ -1,6 +1,7 @@
 package app.portero
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,8 +13,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -26,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.data.Device
@@ -51,6 +59,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestPermissionsIfNeeded()
         requestBatteryExemption()
+        requestFullScreenIntentPermission()
 
         setContent {
             val app = application as PorteroApp
@@ -95,7 +104,14 @@ class MainActivity : ComponentActivity() {
             }
 
             MaterialTheme(colorScheme = darkScheme) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
+                // Android 15+ forces edge-to-edge, so without this the title bar
+                // sits under the status bar and its buttons eat no touches. #10
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0B0F14))
+                        .safeDrawingPadding(),
+                ) {
                     when {
                         showSettings -> SettingsScreen(
                             servers = servers,
@@ -117,7 +133,9 @@ class MainActivity : ComponentActivity() {
                         )
 
                         callCard != null -> {
-                            LaunchedEffect(callCard) { dismissRing() }
+                            // The tone keeps playing while the call screen waits,
+                            // like a phone call. It stops when the user answers or
+                            // rejects, or when the state stops being ringing. #12
                             val card = callCard!!
                             val vm = remember(card.server) { CallViewModel(app.api, card.server) }
                             val state by vm.state.collectAsStateWithLifecycle()
@@ -127,17 +145,24 @@ class MainActivity : ComponentActivity() {
                                 state = state,
                                 onAnswer = { dismissRing(); vm.answer() },
                                 onHangup = { dismissRing(); vm.hangup() },
-                                onBack = { callCard = null },
+                                onBack = { dismissRing(); callCard = null },
                                 onOpenDoor = vm::openDoor,
                                 onToggleMic = vm::toggleMic,
                             )
                         }
 
-                        servers.none { it.configured } -> Box(
+                        // Without this branch offering a way in, a clean install
+                        // could never reach the settings screen. See issue #8.
+                        servers.none { it.configured } -> Column(
                             Modifier.fillMaxSize(),
-                            contentAlignment = androidx.compose.ui.Alignment.Center,
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                         ) {
-                            Text("Añade un servidor en los ajustes", color = Color.White)
+                            Text("Aún no hay ningún videoportero", color = Color.White)
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = { showSettings = true }) {
+                                Text("Añadir servidor")
+                            }
                         }
 
                         else -> HomeScreen(
@@ -160,6 +185,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Without setIntent() the recreated activity would read the intent the
+        // task was originally launched with and miss the call. See issue #11.
+        setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_INCOMING, false)) recreate()
     }
 
@@ -172,6 +200,22 @@ class MainActivity : ComponentActivity() {
         if (power.isIgnoringBatteryOptimizations(packageName)) return
         val intent = Intent(
             AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:$packageName"),
+        )
+        runCatching { startActivity(intent) }
+    }
+
+    /**
+     * Since Android 14 the full-screen intent permission is only auto-granted to
+     * calling and alarm apps, and the user can revoke it. Without it the incoming
+     * call is downgraded to a banner, so send the user to the settings page.
+     */
+    private fun requestFullScreenIntentPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val notifications = getSystemService(NotificationManager::class.java) ?: return
+        if (notifications.canUseFullScreenIntent()) return
+        val intent = Intent(
+            AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
             Uri.parse("package:$packageName"),
         )
         runCatching { startActivity(intent) }

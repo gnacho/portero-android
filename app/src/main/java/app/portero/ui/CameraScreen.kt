@@ -98,6 +98,7 @@ fun CameraScreen(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun PlayerSurface(url: String, token: String, modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current

@@ -4,20 +4,26 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
+import androidx.annotation.RequiresApi
+import androidx.core.app.ServiceCompat
 import app.portero.MainActivity
 import app.portero.PorteroApp
 import app.portero.R
+import app.portero.data.CallAction
 import app.portero.data.CallEvent
 import app.portero.data.Server
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +44,10 @@ class CallService : Service() {
     private val streams = mutableMapOf<String, Job>()
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
-    private var ringing = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var ringTimeout: Job? = null
+    private var ringingFrom: String? = null
+    private var ringingServer: Server? = null
 
     private val api get() = (application as PorteroApp).api
     private val settingsRepo get() = (application as PorteroApp).settings
@@ -48,8 +57,20 @@ class CallService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannels()
-        startForeground(SERVICE_NOTIFICATION_ID, serviceNotification())
+        ServiceCompat.startForeground(
+            this,
+            SERVICE_NOTIFICATION_ID,
+            serviceNotification(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                0
+            },
+        )
         vibrator = getSystemService(Vibrator::class.java)
+        if (!canUseFullScreenIntent()) {
+            Log.w(TAG, "full-screen intent not allowed: the call screen will be a banner only")
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -61,9 +82,29 @@ class CallService : Service() {
             }
 
             ACTION_DISMISS -> stopRinging()
+
+            ACTION_REJECT -> {
+                val server = ringingServer
+                stopRinging()
+                if (server != null) {
+                    scope.launch {
+                        runCatching { api.action(server, CallAction.REJECT) }
+                            .onFailure { Log.w(TAG, "reject failed: ${it.message}") }
+                    }
+                }
+            }
         }
         connect()
         return START_STICKY
+    }
+
+    /**
+     * specialUse has no time limit, so this should never fire. It is here so a
+     * future platform change shows up in the log instead of killing the app.
+     */
+    @RequiresApi(35)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "onTimeout(startId=$startId, type=$fgsType): foreground time limit reached")
     }
 
     private fun connect() {
@@ -94,21 +135,70 @@ class CallService : Service() {
 
     private fun onEvent(server: Server, event: CallEvent) {
         Log.i(TAG, "event ${server.name} call=${event.call} active=${event.active} ringing=${event.ringing}")
-        if (event.ringing) {
-            startRinging(server)
-        } else if (!event.active) {
-            stopRinging()
+        when (RingPolicy.decide(event, server.normalizedBase(), ringingFrom)) {
+            RingPolicy.Decision.START -> startRinging(server)
+            RingPolicy.Decision.STOP -> stopRinging()
+            RingPolicy.Decision.IGNORE -> Unit
         }
     }
 
     private fun startRinging(server: Server) {
-        if (ringing) return
-        ringing = true
+        ringingFrom = server.normalizedBase()
+        ringingServer = server
         Log.i(TAG, "startRinging: posting call notification and ringtone")
 
-        val fullScreen = PendingIntent.getActivity(
+        notificationManager().notify(CALL_NOTIFICATION_ID, callNotification(server))
+        acquireWakeLock()
+        playRingtone()
+        vibrate()
+
+        ringTimeout?.cancel()
+        ringTimeout = scope.launch {
+            delay(RING_TIMEOUT_MS)
+            Log.i(TAG, "startRinging: nobody picked up after ${RING_TIMEOUT_MS / 1000}s")
+            stopRinging()
+        }
+    }
+
+    private fun callNotification(server: Server): Notification {
+        val title = server.name.ifBlank { getString(R.string.app_name) }
+        val answer = activityIntent(server, requestCode = 1)
+        val decline = PendingIntent.getService(
             this,
-            1,
+            3,
+            Intent(this, CallService::class.java).setAction(ACTION_REJECT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = Notification.Builder(this, CHANNEL_CALL)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setContentTitle(title)
+            .setContentText(getString(R.string.call_ringing))
+            .setCategory(Notification.CATEGORY_CALL)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setFullScreenIntent(answer, true)
+            .setContentIntent(answer)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val caller = Person.Builder().setName(title).setImportant(true).build()
+            builder.setStyle(Notification.CallStyle.forIncomingCall(caller, decline, answer))
+        } else {
+            builder
+                .addAction(
+                    Notification.Action.Builder(null, getString(R.string.call_reject), decline).build(),
+                )
+                .addAction(
+                    Notification.Action.Builder(null, getString(R.string.call_answer), answer).build(),
+                )
+        }
+        return builder.build()
+    }
+
+    private fun activityIntent(server: Server, requestCode: Int): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            requestCode,
             Intent(this, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_INCOMING, true)
                 .putExtra(MainActivity.EXTRA_SERVER, server.normalizedBase())
@@ -116,21 +206,14 @@ class CallService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val notification = Notification.Builder(this, CHANNEL_CALL)
-            .setSmallIcon(android.R.drawable.sym_action_call)
-            .setContentTitle(server.name.ifBlank { getString(R.string.app_name) })
-            .setContentText("Llaman a la puerta")
-            .setCategory(Notification.CATEGORY_CALL)
-            .setPriority(Notification.PRIORITY_MAX)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setFullScreenIntent(fullScreen, true)
-            .setContentIntent(fullScreen)
-            .build()
-
-        notificationManager().notify(CALL_NOTIFICATION_ID, notification)
-        playRingtone()
-        vibrate()
+    /** Keeps the CPU awake while ringing so the tone and the stream do not stall. */
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val power = getSystemService(PowerManager::class.java) ?: return
+        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "portero:ringing").apply {
+            setReferenceCounted(false)
+            acquire(RING_TIMEOUT_MS + 5_000)
+        }
     }
 
     private fun playRingtone() {
@@ -164,14 +247,19 @@ class CallService : Service() {
     }
 
     private fun stopRinging() {
-        if (!ringing) return
-        ringing = false
+        if (ringingFrom == null) return
+        ringingFrom = null
+        ringingServer = null
+        ringTimeout?.cancel()
+        ringTimeout = null
         player?.let {
             runCatching { it.stop() }
             it.release()
         }
         player = null
         vibrator?.cancel()
+        wakeLock?.let { if (it.isHeld) runCatching { it.release() } }
+        wakeLock = null
         notificationManager().cancel(CALL_NOTIFICATION_ID)
     }
 
@@ -179,7 +267,7 @@ class CallService : Service() {
         Notification.Builder(this, CHANNEL_SERVICE)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("Escuchando los videporteros")
+            .setContentText(getString(R.string.service_listening))
             .setOngoing(true)
             .setContentIntent(
                 PendingIntent.getActivity(
@@ -193,18 +281,17 @@ class CallService : Service() {
 
     private fun createChannels() {
         val manager = notificationManager()
+        // The old channel carried its own ringtone, which played on top of the
+        // looping MediaPlayer. Channels are immutable, so it is replaced.
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_CALL) }
         val call = NotificationChannel(
             CHANNEL_CALL,
             getString(R.string.channel_call),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .build(),
-            )
-            enableVibration(true)
+            // Silent on purpose: the service plays and loops the ringtone.
+            setSound(null, null)
+            enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val service = NotificationChannel(
@@ -215,6 +302,13 @@ class CallService : Service() {
         manager.createNotificationChannel(call)
         manager.createNotificationChannel(service)
     }
+
+    private fun canUseFullScreenIntent(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            notificationManager().canUseFullScreenIntent()
+        } else {
+            true
+        }
 
     private fun notificationManager(): NotificationManager =
         getSystemService(NotificationManager::class.java)
@@ -228,16 +322,23 @@ class CallService : Service() {
 
     companion object {
         private const val TAG = "CallService"
-        private const val CHANNEL_CALL = "incoming_call"
+        private const val LEGACY_CHANNEL_CALL = "incoming_call"
+        private const val CHANNEL_CALL = "incoming_call_v2"
         private const val CHANNEL_SERVICE = "service"
         private const val SERVICE_NOTIFICATION_ID = 10
         private const val CALL_NOTIFICATION_ID = 11
+        private const val RING_TIMEOUT_MS = 45_000L
 
         const val ACTION_STOP = "app.portero.STOP"
         const val ACTION_DISMISS = "app.portero.DISMISS"
+        const val ACTION_REJECT = "app.portero.REJECT"
 
         fun start(context: Context) {
-            context.startForegroundService(Intent(context, CallService::class.java))
+            runCatching {
+                context.startForegroundService(Intent(context, CallService::class.java))
+            }.onFailure {
+                Log.w(TAG, "could not start the listener: ${it::class.simpleName}: ${it.message}")
+            }
         }
     }
 }
