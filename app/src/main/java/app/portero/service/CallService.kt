@@ -43,7 +43,15 @@ import kotlinx.coroutines.launch
 class CallService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val streams = mutableMapOf<String, Job>()
+    /**
+     * Watchers by server base URL, with the server they were started for. The
+     * credentials are part of it on purpose: a loop that gave up on a rejected
+     * token has to be replaced once the token changes, and a finished job in
+     * the map looks exactly like a running one.
+     */
+    private val streams = mutableMapOf<String, Stream>()
+
+    private data class Stream(val server: Server, val job: Job)
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -113,10 +121,20 @@ class CallService : Service() {
         scope.launch {
             settingsRepo.servers.collect { servers ->
                 val wanted = servers.filter { it.configured }.associateBy { it.normalizedBase() }
-                (streams.keys - wanted.keys).forEach { streams.remove(it)?.cancel() }
+                (streams.keys - wanted.keys).forEach { streams.remove(it)?.job?.cancel() }
                 wanted.forEach { (base, server) ->
-                    if (streams[base] == null) {
-                        streams[base] = scope.launch { loop(server) }
+                    val current = streams[base]
+                    // Restart when the watcher is gone, when it stopped by
+                    // itself, or when the server it was started for is no
+                    // longer the server that is configured. Without the last
+                    // two, fixing a rejected token in settings would leave the
+                    // phone silent until the service was restarted.
+                    val stale = current == null ||
+                        !current.job.isActive ||
+                        current.server != server
+                    if (stale) {
+                        current?.job?.cancel()
+                        streams[base] = Stream(server, scope.launch { loop(server) })
                     }
                 }
                 Log.i(TAG, "watching ${wanted.size} server(s)")
@@ -352,7 +370,7 @@ class CallService : Service() {
 
     override fun onDestroy() {
         stopRinging()
-        streams.values.forEach { it.cancel() }
+        streams.values.forEach { it.job.cancel() }
         scope.cancel()
         super.onDestroy()
     }
