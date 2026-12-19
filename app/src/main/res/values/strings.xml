@@ -52,4 +52,26 @@
     <string name="settings_error">Error: %1$s</string>
     <string name="service_token_rejected">El servidor ha rechazado el token. Revisa los ajustes: el teléfono no sonará.</string>
     <string name="service_rate_limited">Demasiados intentos fallidos: el servidor ha bloqueado este teléfono un rato.</string>
+
+    <!-- Updates -->
+    <string name="update_check">Comprobar actualizaciones</string>
+    <string name="update_checking">Comprobando…</string>
+    <string name="update_available_row">Versión %1$s disponible</string>
+    <string name="update_available_title">Versión %1$s disponible</string>
+    <string name="update_download_install">Descargar e instalar</string>
+    <string name="update_install">Instalar</string>
+    <string name="update_release_page">Página de la versión</string>
+    <string name="update_later">Más tarde</string>
+    <string name="update_skip">Omitir esta versión</string>
+    <string name="update_cancel">Cancelar descarga</string>
+    <string name="update_downloading">Descargando… %1$d%%</string>
+    <string name="update_ready">Versión %1$s lista para instalar</string>
+    <string name="update_up_to_date">Ya tienes la versión más reciente</string>
+    <string name="update_check_failed">No se pudo conectar con GitHub</string>
+    <string name="update_rate_limited">GitHub no acepta comprobaciones ahora; inténtalo más tarde</string>
+    <string name="update_download_failed">La descarga falló</string>
+    <string name="update_permission_title">Permitir instalaciones</string>
+    <string name="update_permission_message">Android necesita tu permiso para que esta app instale la actualización. Permítelo en el ajuste del sistema que se abre a continuación.</string>
+    <string name="update_permission_open">Abrir ajuste</string>
+    <string name="cancel">Cancelar</string>
 </resources>

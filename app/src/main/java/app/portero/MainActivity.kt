@@ -9,9 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +46,10 @@ import app.portero.ui.CameraScreen
 import app.portero.ui.DeviceCard
 import app.portero.ui.HomeScreen
 import app.portero.ui.SettingsScreen
+import app.portero.update.InstallPermissionDialog
+import app.portero.update.UpdateDialog
+import app.portero.update.UpdateMessage
+import app.portero.update.UpdateViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -55,6 +61,15 @@ class MainActivity : ComponentActivity() {
     private val permissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { }
+
+    private val updateViewModel: UpdateViewModel by viewModels {
+        val app = application as PorteroApp
+        UpdateViewModel.factory(
+            app.updateRepository,
+            app.updateInstaller,
+            BuildConfig.VERSION_NAME,
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +91,8 @@ class MainActivity : ComponentActivity() {
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
             var reload by remember { mutableStateOf(0) }
 
+            val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+
             LaunchedEffect(Unit) {
                 servers = app.settings.servers.first()
                 if (servers.any { it.configured }) CallService.start(context)
@@ -89,6 +106,21 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
+
+            // Announce a newer release on start (at most once a day). The dialog itself only
+            // shows over the resting home screen, never over a ringing or active call.
+            LaunchedEffect(Unit) { updateViewModel.checkOnStart() }
+            LaunchedEffect(updateState.message) {
+                val message = updateState.message ?: return@LaunchedEffect
+                val text = when (message) {
+                    UpdateMessage.UpToDate -> getString(R.string.update_up_to_date)
+                    is UpdateMessage.RateLimited -> getString(R.string.update_rate_limited)
+                    UpdateMessage.CheckFailed -> getString(R.string.update_check_failed)
+                    UpdateMessage.DownloadFailed -> getString(R.string.update_download_failed)
+                }
+                Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                updateViewModel.messageShown()
             }
 
             LaunchedEffect(servers, reload) {
@@ -124,6 +156,9 @@ class MainActivity : ComponentActivity() {
                                     if (servers.any { it.configured }) CallService.start(context)
                                 }
                             },
+                            updateState = updateState,
+                            onCheckUpdates = updateViewModel::checkNow,
+                            onShowUpdate = updateViewModel::showAnnouncement,
                         )
 
                         camera != null -> CameraScreen(
@@ -177,6 +212,35 @@ class MainActivity : ComponentActivity() {
                             },
                             onSettings = { showSettings = true },
                             onRefresh = { reload += 1 },
+                        )
+                    }
+
+                    // The updater only ever shows over the resting home screen: never over a
+                    // ringing call, an active call, the camera or the settings. #22
+                    val atRest = !showSettings && camera == null && callCard == null &&
+                        servers.any { it.configured }
+                    if (atRest && updateState.update != null && !updateState.announced) {
+                        UpdateDialog(
+                            state = updateState,
+                            onDownload = updateViewModel::download,
+                            onInstall = updateViewModel::install,
+                            onOpenRelease = { url ->
+                                runCatching {
+                                    startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            },
+                            onLater = updateViewModel::dismissAnnouncement,
+                            onSkip = updateViewModel::skip,
+                            onCancelDownload = updateViewModel::cancelDownload,
+                        )
+                    }
+                    if (atRest && updateState.needsInstallPermission) {
+                        InstallPermissionDialog(
+                            onAllow = updateViewModel::openInstallSettings,
+                            onDismiss = updateViewModel::installPermissionHandled,
                         )
                     }
                 }

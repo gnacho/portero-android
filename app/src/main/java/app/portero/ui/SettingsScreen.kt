@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.portero.PorteroApp
 import app.portero.data.Server
+import app.portero.update.UpdateUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +51,9 @@ fun SettingsScreen(
     servers: List<Server>,
     onBack: () -> Unit,
     onChanged: () -> Unit,
+    updateState: UpdateUiState,
+    onCheckUpdates: () -> Unit,
+    onShowUpdate: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<Server?>(null) }
     val context = LocalContext.current
@@ -88,7 +93,10 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(12.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             items(servers, key = { it.baseUrl }) { server ->
                 Row(
                     modifier = Modifier
@@ -117,6 +125,12 @@ fun SettingsScreen(
                 item { Text(stringResource(R.string.settings_none_yet), color = Color(0xFF93A1B3)) }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        UpdateRow(
+            state = updateState,
+            onCheck = onCheckUpdates,
+            onShowUpdate = onShowUpdate,
+        )
     }
 }
 
@@ -223,6 +237,51 @@ private fun ServerEditor(
         Spacer(Modifier.height(8.dp))
         Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings_cancel))
+        }
+    }
+}
+
+/**
+ * "Check for updates": asks GitHub when nothing is known, and reopens the announcement when a
+ * newer release was already found.
+ */
+@Composable
+private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: () -> Unit) {
+    val release = state.update?.latest
+    val subtitle = when {
+        state.checking -> stringResource(R.string.update_checking)
+        state.ready != null -> stringResource(R.string.update_ready, state.ready)
+        release != null -> stringResource(R.string.update_available_row, release.version)
+        else -> null
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !state.checking) {
+                if (release != null) onShowUpdate() else onCheck()
+            }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        Icon(
+            Icons.Filled.FileDownload,
+            contentDescription = null,
+            tint = Color(0xFF93A1B3),
+        )
+        Spacer(Modifier.padding(horizontal = 6.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.update_check),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    color = Color(0xFF93A1B3),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
     }
 }
