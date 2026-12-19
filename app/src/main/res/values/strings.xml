@@ -50,4 +50,6 @@
     <string name="settings_cancel">Cancelar</string>
     <string name="settings_connected">Conectado · %1$d dispositivos</string>
     <string name="settings_error">Error: %1$s</string>
+    <string name="service_token_rejected">El servidor ha rechazado el token. Revisa los ajustes: el teléfono no sonará.</string>
+    <string name="service_rate_limited">Demasiados intentos fallidos: el servidor ha bloqueado este teléfono un rato.</string>
 </resources>
