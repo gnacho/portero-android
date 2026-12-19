@@ -44,6 +44,9 @@ import androidx.media3.ui.PlayerView
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import app.portero.R
+import androidx.annotation.StringRes
 
 data class CallUiState(
     val callState: String = "unknown",
@@ -52,6 +55,16 @@ data class CallUiState(
     val busy: Boolean = false,
     val message: String? = null,
 )
+
+// callStateLabel keeps the device vocabulary out of the interface: the doorbell
+// reports idle, ringing and onCall, which are not words for a user to read.
+@StringRes
+fun callStateLabel(raw: String): Int = when (raw) {
+    "ringing" -> R.string.state_ringing
+    "onCall" -> R.string.state_on_call
+    "idle" -> R.string.state_idle
+    else -> R.string.state_unknown
+}
 
 @Composable
 fun CallScreen(
@@ -76,14 +89,14 @@ fun CallScreen(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Cerrar",
+                    contentDescription = stringResource(R.string.action_close),
                     tint = Color.White,
                 )
             }
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Estado: ${state.callState}",
+            text = stringResource(callStateLabel(state.callState)),
             color = Color.White,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -96,9 +109,9 @@ fun CallScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ActionButton("Contestar", Icons.Filled.Call, Color(0xFF2FBF71), enabled = !state.busy, onClick = onAnswer, modifier = Modifier.weight(1f))
+            ActionButton(stringResource(R.string.call_answer), Icons.Filled.Call, Color(0xFF2FBF71), enabled = !state.busy, onClick = onAnswer, modifier = Modifier.weight(1f))
             ActionButton(
-                label = if (state.ringing) "Rechazar" else "Colgar",
+                label = stringResource(if (state.ringing) R.string.call_reject else R.string.call_hangup),
                 icon = Icons.Filled.CallEnd,
                 color = Color(0xFFE0574F),
                 enabled = !state.busy,
@@ -111,9 +124,9 @@ fun CallScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            ActionButton("Abrir", Icons.Filled.LockOpen, Color(0xFFE0A03A), enabled = !state.busy, onClick = onOpenDoor, modifier = Modifier.weight(1f))
+            ActionButton(stringResource(R.string.call_open_door), Icons.Filled.LockOpen, Color(0xFFE0A03A), enabled = !state.busy, onClick = onOpenDoor, modifier = Modifier.weight(1f))
             ActionButton(
-                label = "Vídeo",
+                label = stringResource(R.string.call_video),
                 icon = Icons.Filled.Videocam,
                 color = Color(0xFF3F8CFF),
                 enabled = true,
@@ -137,14 +150,14 @@ fun CallScreen(
             ) {
                 Icon(
                     imageVector = if (state.microphone) Icons.Filled.Mic else Icons.Filled.MicOff,
-                    contentDescription = "Micrófono",
+                    contentDescription = stringResource(R.string.call_microphone),
                     tint = Color.White,
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = if (state.microphone) "Hablando…" else "Micrófono apagado",
+            text = stringResource(if (state.microphone) R.string.call_mic_on else R.string.call_mic_off),
             color = Color(0xFF93A1B3),
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodySmall,

@@ -41,6 +41,8 @@ import app.portero.data.PorteroApi
 import app.portero.data.Server
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.stringResource
+import app.portero.R
 
 /** Live view of a plain camera: HLS when the device has a stream, snapshot otherwise. */
 @Composable
@@ -53,7 +55,7 @@ fun CameraScreen(
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(4.dp)) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
             }
             Text(device.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
         }
@@ -83,13 +85,13 @@ fun CameraScreen(
                         )
                     }
                 } else {
-                    Text("Sin imagen", color = Color(0xFF93A1B3))
+                    Text(stringResource(R.string.camera_no_image), color = Color(0xFF93A1B3))
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            "Pellizca para ampliar y arrastra para mover.",
+            stringResource(R.string.camera_zoom_hint),
             color = Color(0xFF93A1B3),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 16.dp),

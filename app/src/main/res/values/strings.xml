@@ -7,4 +7,47 @@
     <string name="call_answer">Contestar</string>
     <string name="call_reject">Rechazar</string>
     <string name="service_listening">Escuchando los videoporteros</string>
+
+    <!-- Call states, shown instead of the raw ISAPI value -->
+    <string name="state_ringing">Llamando a la puerta</string>
+    <string name="state_on_call">En llamada</string>
+    <string name="state_idle">Sin llamada</string>
+    <string name="state_unknown">Estado desconocido</string>
+
+    <!-- Call screen -->
+    <string name="call_hangup">Colgar</string>
+    <string name="call_open_door">Abrir</string>
+    <string name="call_video">Vídeo</string>
+    <string name="call_microphone">Micrófono</string>
+    <string name="call_mic_on">Hablando…</string>
+    <string name="call_mic_off">Micrófono apagado</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_back">Volver</string>
+
+    <!-- Camera screen -->
+    <string name="camera_no_image">Sin imagen</string>
+    <string name="camera_zoom_hint">Pellizca para ampliar y arrastra para mover.</string>
+
+    <!-- Home screen -->
+    <string name="home_devices">Dispositivos</string>
+    <string name="home_servers">Servidores</string>
+    <string name="home_empty">No hay dispositivos. Abre los ajustes y añade un servidor.</string>
+    <string name="home_add_server">Añadir servidor</string>
+    <string name="home_no_doorbell">Aún no hay ningún videoportero</string>
+
+    <!-- Settings screen -->
+    <string name="settings_servers">Servidores</string>
+    <string name="settings_hint">Cada casa es un servidor: URL y token del dispositivo.</string>
+    <string name="settings_add">Añadir</string>
+    <string name="settings_delete">Borrar</string>
+    <string name="settings_none_yet">Ninguno todavía.</string>
+    <string name="settings_server">Servidor</string>
+    <string name="settings_name">Nombre (Casa, Oficina…)</string>
+    <string name="settings_url">URL del servidor</string>
+    <string name="settings_token">Token del dispositivo</string>
+    <string name="settings_save">Guardar y comprobar</string>
+    <string name="settings_checking">Comprobando…</string>
+    <string name="settings_cancel">Cancelar</string>
+    <string name="settings_connected">Conectado · %1$d dispositivos</string>
+    <string name="settings_error">Error: %1$s</string>
 </resources>

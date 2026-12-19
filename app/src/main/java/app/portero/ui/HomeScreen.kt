@@ -45,6 +45,8 @@ import app.portero.data.Server
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.ui.res.stringResource
+import app.portero.R
 
 data class DeviceCard(val server: Server, val device: Device)
 
@@ -65,14 +67,14 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Dispositivos",
+                stringResource(R.string.home_devices),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "Servidores", tint = Color.White)
+                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.home_servers), tint = Color.White)
             }
         }
 
@@ -108,7 +110,7 @@ fun HomeScreen(
             if (cards.isEmpty()) {
                 item {
                     Text(
-                        "No hay dispositivos. Abre los ajustes y añade un servidor.",
+                        stringResource(R.string.home_empty),
                         color = Color(0xFF93A1B3),
                         modifier = Modifier.padding(16.dp),
                     )
@@ -173,7 +175,7 @@ private fun DeviceTile(
                     modifier = Modifier.fillMaxWidth().height(200.dp),
                 )
             } else {
-                Text("Sin imagen", color = Color(0xFF93A1B3), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.camera_no_image), color = Color(0xFF93A1B3), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
