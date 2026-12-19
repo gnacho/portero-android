@@ -7,6 +7,7 @@ import app.portero.data.HttpStatusException
 import app.portero.data.PorteroApi
 import app.portero.data.Server
 import app.portero.media.MicStreamer
+import app.portero.service.RetryPolicy
 import app.portero.ui.CallUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,21 +39,57 @@ class CallViewModel(
     private fun poll() {
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
+            var backoff = RetryPolicy.MIN_MS
             while (true) {
+                // The cadence while things work is a second, which is what makes
+                // the screen feel live. RetryPolicy.MIN_MS is the floor for
+                // retries after a failure and is deliberately slower.
+                var wait = POLL_MS
                 val result = runCatching { withContext(Dispatchers.IO) { api.state(server) } }
                 result.onSuccess { event ->
+                    backoff = RetryPolicy.MIN_MS
                     _state.value = _state.value.copy(callState = event.call, ringing = event.ringing)
                     // Only end the microphone when a call that was active finishes.
                     // Talking while idle is allowed: it is the intercom.
                     if (wasActive && !event.active) stopTalk("call ended")
                     wasActive = event.active
-                }.onFailure {
-                    _state.value = _state.value.copy(callState = "sin conexión")
+                }.onFailure { error ->
+                    // Asking once a second regardless of the answer is what
+                    // turns a token that stopped working into a lockout: ten
+                    // refusals is ten seconds, and the server blocks the whole
+                    // address for fifteen minutes. The screen is open exactly
+                    // when somebody is at the door.
+                    when (val decision = RetryPolicy.decide(error, backoff)) {
+                        // Nothing restarts this, and nothing needs to: the
+                        // screen holds the view model with remember(server),
+                        // and Server carries the token, so correcting it in
+                        // settings builds a new one that polls from scratch.
+                        RetryPolicy.Decision.GiveUp -> {
+                            _state.value = _state.value.copy(
+                                callState = "sin conexión",
+                                message = friendlyError(error),
+                            )
+                            return@launch
+                        }
+                        is RetryPolicy.Decision.Wait -> {
+                            wait = decision.waitMs
+                            backoff = decision.nextBackoff
+                            _state.value = _state.value.copy(
+                                callState = "sin conexión",
+                                message = if (error is HttpStatusException) {
+                                    friendlyError(error)
+                                } else {
+                                    _state.value.message
+                                },
+                            )
+                        }
+                    }
                 }
-                delay(1_000)
+                delay(wait)
             }
         }
     }
+
 
     fun answer() = action(CallAction.ANSWER)
 
@@ -153,6 +190,10 @@ class CallViewModel(
         if (_state.value.microphone) {
             _state.value = _state.value.copy(microphone = false)
         }
+    }
+
+    private companion object {
+        const val POLL_MS = 1_000L
     }
 
     override fun onCleared() {
