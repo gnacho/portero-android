@@ -3,4 +3,8 @@
     <string name="app_name">Portero</string>
     <string name="channel_call">Llamada del portero</string>
     <string name="channel_service">Portero conectado</string>
+    <string name="call_ringing">Llaman a la puerta</string>
+    <string name="call_answer">Contestar</string>
+    <string name="call_reject">Rechazar</string>
+    <string name="service_listening">Escuchando los videoporteros</string>
 </resources>
