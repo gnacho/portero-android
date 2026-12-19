@@ -18,6 +18,31 @@ import okhttp3.sse.EventSources
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/**
+ * An HTTP failure the caller can reason about. Retrying is pointless for some
+ * codes and harmful for others: the backend blocks an address after ten failed
+ * logins, so a loop hammering a rejected token locks the phone out for fifteen
+ * minutes at a time.
+ */
+class HttpStatusException(
+    val code: Int,
+    val retryAfterSeconds: Long? = null,
+) : IOException("http $code") {
+
+    /** A credential problem: nothing changes by asking again. */
+    val isAuthFailure: Boolean get() = code == 401 || code == 403
+
+    /** Blocked or throttled: ask again, but only when told to. */
+    val isThrottled: Boolean get() = code == 429 || code == 503
+
+    companion object {
+        fun from(response: Response): HttpStatusException {
+            val retry = response.header("Retry-After")?.trim()?.toLongOrNull()
+            return HttpStatusException(response.code, retry)
+        }
+    }
+}
+
 class PorteroApi(private val client: OkHttpClient = defaultClient()) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -58,7 +83,14 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
             }
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
-                close(t ?: IOException("events stream failed (${response?.code})"))
+                // The status matters to the retry policy, so it travels with
+                // the error instead of being flattened into a message.
+                val failure = when {
+                    response != null -> HttpStatusException.from(response)
+                    t != null -> t
+                    else -> IOException("events stream failed")
+                }
+                close(failure)
             }
         }
 

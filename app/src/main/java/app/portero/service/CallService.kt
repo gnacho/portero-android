@@ -25,12 +25,14 @@ import app.portero.PorteroApp
 import app.portero.R
 import app.portero.data.CallAction
 import app.portero.data.CallEvent
+import app.portero.data.HttpStatusException
 import app.portero.data.Server
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -41,7 +43,15 @@ import kotlinx.coroutines.launch
 class CallService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val streams = mutableMapOf<String, Job>()
+    /**
+     * Watchers by server base URL, with the server they were started for. The
+     * credentials are part of it on purpose: a loop that gave up on a rejected
+     * token has to be replaced once the token changes, and a finished job in
+     * the map looks exactly like a running one.
+     */
+    private val streams = mutableMapOf<String, Stream>()
+
+    private data class Stream(val server: Server, val job: Job)
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -111,10 +121,20 @@ class CallService : Service() {
         scope.launch {
             settingsRepo.servers.collect { servers ->
                 val wanted = servers.filter { it.configured }.associateBy { it.normalizedBase() }
-                (streams.keys - wanted.keys).forEach { streams.remove(it)?.cancel() }
+                (streams.keys - wanted.keys).forEach { streams.remove(it)?.job?.cancel() }
                 wanted.forEach { (base, server) ->
-                    if (streams[base] == null) {
-                        streams[base] = scope.launch { loop(server) }
+                    val current = streams[base]
+                    // Restart when the watcher is gone, when it stopped by
+                    // itself, or when the server it was started for is no
+                    // longer the server that is configured. Without the last
+                    // two, fixing a rejected token in settings would leave the
+                    // phone silent until the service was restarted.
+                    val stale = current == null ||
+                        !current.job.isActive ||
+                        current.server != server
+                    if (stale) {
+                        current?.job?.cancel()
+                        streams[base] = Stream(server, scope.launch { loop(server) })
                     }
                 }
                 Log.i(TAG, "watching ${wanted.size} server(s)")
@@ -123,14 +143,48 @@ class CallService : Service() {
     }
 
     private suspend fun loop(server: Server) {
+        var backoff = RetryPolicy.MIN_MS
         while (true) {
+            var wait = backoff
             try {
-                api.events(server).collect { event -> onEvent(server, event) }
+                api.events(server).collect { event ->
+                    // A delivered event means the connection works, so the next
+                    // failure starts over from the short delay.
+                    backoff = RetryPolicy.MIN_MS
+                    onEvent(server, event)
+                }
+                backoff = RetryPolicy.MIN_MS
+                wait = RetryPolicy.MIN_MS
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "event stream (${server.name}): ${e.message}")
+                when (val decision = RetryPolicy.decide(e, backoff)) {
+                    RetryPolicy.Decision.GiveUp -> {
+                        reportTrouble(server, getString(R.string.service_token_rejected))
+                        return
+                    }
+                    is RetryPolicy.Decision.Wait -> {
+                        wait = decision.waitMs
+                        backoff = decision.nextBackoff
+                        if ((e as? HttpStatusException)?.isThrottled == true) {
+                            reportTrouble(server, getString(R.string.service_rate_limited))
+                        }
+                    }
+                }
             }
-            delay(2_000)
+            delay(wait)
         }
+    }
+
+    /**
+     * The service has no UI of its own while it runs, so its own notification is
+     * where a problem has to show up. Anything else leaves the user with a phone
+     * that silently stopped ringing.
+     */
+    private fun reportTrouble(server: Server, text: String) {
+        Log.w(TAG, "trouble (${server.name}): $text")
+        notificationManager().notify(SERVICE_NOTIFICATION_ID, serviceNotification(text))
     }
 
     private fun onEvent(server: Server, event: CallEvent) {
@@ -263,11 +317,12 @@ class CallService : Service() {
         notificationManager().cancel(CALL_NOTIFICATION_ID)
     }
 
-    private fun serviceNotification(): Notification =
+    private fun serviceNotification(text: String = getString(R.string.service_listening)): Notification =
         Notification.Builder(this, CHANNEL_SERVICE)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.service_listening))
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setContentIntent(
                 PendingIntent.getActivity(
@@ -315,7 +370,7 @@ class CallService : Service() {
 
     override fun onDestroy() {
         stopRinging()
-        streams.values.forEach { it.cancel() }
+        streams.values.forEach { it.job.cancel() }
         scope.cancel()
         super.onDestroy()
     }
