@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.stringResource
 
 class MainActivity : ComponentActivity() {
 
@@ -158,10 +159,10 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                         ) {
-                            Text("Aún no hay ningún videoportero", color = Color.White)
+                            Text(stringResource(R.string.home_no_doorbell), color = Color.White)
                             Spacer(Modifier.height(16.dp))
                             Button(onClick = { showSettings = true }) {
-                                Text("Añadir servidor")
+                                Text(stringResource(R.string.home_add_server))
                             }
                         }
 

@@ -41,6 +41,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import app.portero.R
 
 @Composable
 fun SettingsScreen(
@@ -67,21 +69,21 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
             }
             Text(
-                "Servidores",
+                stringResource(R.string.settings_servers),
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = { editing = Server() }) {
-                Icon(Icons.Filled.Add, contentDescription = "Añadir", tint = Color.White)
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_add), tint = Color.White)
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "Cada casa es un servidor: URL y token del dispositivo.",
+            stringResource(R.string.settings_hint),
             color = Color(0xFF93A1B3),
             style = MaterialTheme.typography.bodySmall,
         )
@@ -107,12 +109,12 @@ fun SettingsScreen(
                             onChanged()
                         }
                     }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Borrar", tint = Color(0xFFE0574F))
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_delete), tint = Color(0xFFE0574F))
                     }
                 }
             }
             if (servers.isEmpty()) {
-                item { Text("Ninguno todavía.", color = Color(0xFF93A1B3)) }
+                item { Text(stringResource(R.string.settings_none_yet), color = Color(0xFF93A1B3)) }
             }
         }
     }
@@ -127,18 +129,21 @@ private fun ServerEditor(
     var name by remember { mutableStateOf(initial.name) }
     var url by remember { mutableStateOf(initial.baseUrl) }
     var token by remember { mutableStateOf(initial.token) }
-    var status by remember { mutableStateOf<String?>(null) }
+    // Held as data, not as a finished sentence: resolving the text here would
+    // not survive a configuration change, and lint rightly rejects it.
+    var probeCount by remember { mutableStateOf<Int?>(null) }
+    var probeError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize().padding(24.dp)) {
-        Text("Servidor", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Text(stringResource(R.string.settings_server), style = MaterialTheme.typography.headlineSmall, color = Color.White)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Nombre (Casa, Oficina…)") },
+            label = { Text(stringResource(R.string.settings_name)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -146,7 +151,7 @@ private fun ServerEditor(
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text("URL del servidor") },
+            label = { Text(stringResource(R.string.settings_url)) },
             placeholder = { Text("https://portero.example.com") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
@@ -160,7 +165,7 @@ private fun ServerEditor(
         OutlinedTextField(
             value = token,
             onValueChange = { token = it },
-            label = { Text("Token del dispositivo") },
+            label = { Text(stringResource(R.string.settings_token)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Ascii,
@@ -174,17 +179,21 @@ private fun ServerEditor(
             enabled = !busy,
             onClick = {
                 busy = true
-                status = null
+                probeCount = null
+                probeError = null
                 scope.launch {
                     val app = context.applicationContext as PorteroApp
                     val server = Server(name.trim(), url.trim(), token.trim())
-                    status = runCatching {
+                    // The outcome drives the save, not the text: matching on
+                    // "Conectado" broke the moment the wording changed.
+                    val probe = runCatching {
                         withContext(Dispatchers.IO) { app.api.devices(server) }
-                    }.fold(
-                        onSuccess = { "Conectado · ${it.size} dispositivos" },
-                        onFailure = { "Error: ${it.message}" },
+                    }
+                    probe.fold(
+                        onSuccess = { probeCount = it.size },
+                        onFailure = { probeError = it.message ?: "" },
                     )
-                    if (status?.startsWith("Conectado") == true) {
+                    if (probe.isSuccess) {
                         app.settings.upsert(server)
                         onSaved()
                     }
@@ -193,15 +202,27 @@ private fun ServerEditor(
             },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (busy) "Comprobando…" else "Guardar y comprobar")
+            Text(stringResource(if (busy) R.string.settings_checking else R.string.settings_save))
         }
-        status?.let {
+        probeCount?.let {
             Spacer(Modifier.height(12.dp))
-            Text(it, color = Color(0xFF93A1B3), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.settings_connected, it),
+                color = Color(0xFF93A1B3),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        probeError?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.settings_error, it),
+                color = Color(0xFFFFB4A8),
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         Spacer(Modifier.height(8.dp))
         Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-            Text("Cancelar")
+            Text(stringResource(R.string.settings_cancel))
         }
     }
 }
