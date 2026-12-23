@@ -40,6 +40,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.data.Device
 import app.portero.data.Server
+import app.portero.data.ShareLink
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import app.portero.service.CallService
 import app.portero.ui.CallScreen
 import app.portero.ui.CameraScreen
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity() {
         requestBatteryExemption()
         requestFullScreenIntentPermission()
 
+        sharedServer = ShareLink.parse(intent?.dataString)
         setContent {
             val app = application as PorteroApp
             val context = LocalContext.current
@@ -235,6 +239,48 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    sharedServer?.let { shared ->
+                        var adding by remember(shared) { mutableStateOf(false) }
+                        var failure by remember(shared) { mutableStateOf<String?>(null) }
+                        AlertDialog(
+                            onDismissRequest = { if (!adding) sharedServer = null },
+                            title = { Text(stringResource(R.string.share_add_title)) },
+                            text = {
+                                Column {
+                                    Text(stringResource(R.string.share_add_text, shared.name.ifBlank { "-" }, shared.baseUrl))
+                                    failure?.let {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(stringResource(R.string.share_add_failed, it), color = Color(0xFFFFB4A8))
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(enabled = !adding, onClick = {
+                                    adding = true
+                                    failure = null
+                                    scope.launch {
+                                        val probe = runCatching { withContext(Dispatchers.IO) { app.api.devices(shared) } }
+                                        if (probe.isSuccess) {
+                                            app.settings.upsert(shared)
+                                            servers = app.settings.servers.first()
+                                            reload += 1
+                                            CallService.start(context)
+                                            sharedServer = null
+                                        } else {
+                                            failure = probe.exceptionOrNull()?.message ?: ""
+                                        }
+                                        adding = false
+                                    }
+                                }) { Text(stringResource(R.string.share_add_confirm)) }
+                            },
+                            dismissButton = {
+                                TextButton(enabled = !adding, onClick = { sharedServer = null }) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
+                            },
+                        )
+                    }
+
                     // The updater only ever shows over the resting home screen: never over a
                     // ringing call, an active call, the camera or the settings. #22
                     val atRest = !showSettings && camera == null && callCard == null && historyServer == null &&
@@ -273,8 +319,12 @@ class MainActivity : ComponentActivity() {
         // Without setIntent() the recreated activity would read the intent the
         // task was originally launched with and miss the call. See issue #11.
         setIntent(intent)
+        ShareLink.parse(intent.dataString)?.let { sharedServer = it }
         if (intent.getBooleanExtra(EXTRA_INCOMING, false)) recreate()
     }
+
+    /** A server received through a shared link, waiting for the user to accept it. */
+    private var sharedServer by mutableStateOf<Server?>(null)
 
     private fun dismissRing() {
         startService(Intent(this, CallService::class.java).setAction(CallService.ACTION_DISMISS))
