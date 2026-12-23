@@ -18,8 +18,24 @@ data class Server(
     val name: String = "",
     val baseUrl: String = "",
     val token: String = "",
+    /** Optional backend ADMIN_TOKENS entry: manages people, cards and motion. */
+    val adminToken: String = "",
 ) {
     val configured: Boolean get() = baseUrl.isNotBlank() && token.isNotBlank()
+
+    val admin: Boolean get() = configured && adminToken.isNotBlank()
+
+    fun usersUrl(): String = normalizedBase() + "/api/users"
+
+    fun userUrl(employeeNo: String): String = usersUrl() + "/" + employeeNo
+
+    fun userCardsUrl(employeeNo: String): String = userUrl(employeeNo) + "/cards"
+
+    fun cardUrl(cardNo: String): String = normalizedBase() + "/api/cards/" + cardNo
+
+    fun captureUrl(): String = normalizedBase() + "/api/cards/capture"
+
+    fun motionUrl(): String = normalizedBase() + "/api/motion"
 
     fun normalizedBase(): String = baseUrl.trim().trimEnd('/')
 

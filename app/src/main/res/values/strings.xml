@@ -30,6 +30,31 @@
     <string name="call_mic_off">Micrófono apagado</string>
     <string name="action_close">Cerrar</string>
     <string name="action_back">Volver</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Borrar</string>
+    <string name="settings_admin_token">Token de administrador (opcional)</string>
+    <string name="settings_admin_token_help">Solo para gestionar personas, tarjetas y detección de movimiento. Uno de ADMIN_TOKENS del servidor.</string>
+    <string name="people_title">Personas y tarjetas</string>
+    <string name="people_empty">No hay personas dadas de alta en el portero.</string>
+    <string name="people_error">No se pudo leer el portero: %1$s</string>
+    <string name="people_failed">El cambio no se ha aplicado: %1$s</string>
+    <string name="people_add_person">Añadir persona</string>
+    <string name="people_delete_person">Borrar persona</string>
+    <string name="people_add_card">Añadir tarjeta</string>
+    <string name="people_add_card_for">Tarjeta para %1$s</string>
+    <string name="people_delete_card">Borrar tarjeta</string>
+    <string name="people_name">Nombre</string>
+    <string name="people_until">Válida hasta (opcional)</string>
+    <string name="people_until_help">AAAA-MM-DD. Vacío: sin caducidad.</string>
+    <string name="people_read_card">Leer en el portero</string>
+    <string name="people_reading">Acerca la tarjeta al lector del portero (10 s)…</string>
+    <string name="people_card_number">Número de tarjeta</string>
+    <string name="people_confirm_delete_person">¿Borrar a %1$s y todas sus tarjetas? Dejarán de abrir la puerta.</string>
+    <string name="people_confirm_delete_card">¿Borrar la tarjeta %1$s de %2$s? Dejará de abrir la puerta.</string>
+    <string name="people_motion">Detección de movimiento</string>
+    <string name="people_motion_help">Avisa en el móvil cuando el portero ve movimiento.</string>
+    <string name="people_sensitivity">Sensibilidad: %1$d de 6</string>
 
     <!-- Camera screen -->
     <string name="camera_no_image">Sin imagen</string>

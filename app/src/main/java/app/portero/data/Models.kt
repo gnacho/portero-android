@@ -147,3 +147,38 @@ enum class CallAction(val wire: String) {
     ALWAYS_OPEN("alwaysOpen"),
     RESUME("resume"),
 }
+
+/** A person enrolled on the door station, with the cards bound to them. */
+@Serializable
+data class StationPerson(
+    val employeeNo: String = "",
+    val name: String = "",
+    val validFrom: String = "",
+    val validTo: String = "",
+    val limited: Boolean = false,
+    val cards: List<String> = emptyList(),
+) {
+    /** "hasta 31/12/2026" for a time-limited person, blank otherwise. */
+    val validity: String
+        get() {
+            if (!limited || validTo.length < 10) return ""
+            val (y, m, d) = validTo.substring(0, 10).split('-').let {
+                if (it.size == 3) Triple(it[0], it[1], it[2]) else return ""
+            }
+            return "hasta $d/$m/$y"
+        }
+}
+
+@Serializable
+data class StationPeople(val users: List<StationPerson> = emptyList())
+
+@Serializable
+data class MotionConfig(val enabled: Boolean = false, val sensitivity: Int = 2)
+
+/** Error body the backend returns: a sentence for people and a stable code. */
+@Serializable
+data class ApiError(val error: String = "", val code: String = "")
+
+/** A card number is the key itself: show only its last four characters. */
+fun maskCard(cardNo: String): String =
+    if (cardNo.length <= 4) cardNo else "\u2022\u2022\u2022\u2022 " + cardNo.takeLast(4)

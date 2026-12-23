@@ -143,6 +143,7 @@ private fun ServerEditor(
     var name by remember { mutableStateOf(initial.name) }
     var url by remember { mutableStateOf(initial.baseUrl) }
     var token by remember { mutableStateOf(initial.token) }
+    var adminToken by remember { mutableStateOf(initial.adminToken) }
     // Held as data, not as a finished sentence: resolving the text here would
     // not survive a configuration change, and lint rightly rejects it.
     var probeCount by remember { mutableStateOf<Int?>(null) }
@@ -188,6 +189,20 @@ private fun ServerEditor(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = adminToken,
+            onValueChange = { adminToken = it },
+            label = { Text(stringResource(R.string.settings_admin_token)) },
+            supportingText = { Text(stringResource(R.string.settings_admin_token_help)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii,
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(16.dp))
         Button(
             enabled = !busy,
@@ -197,7 +212,7 @@ private fun ServerEditor(
                 probeError = null
                 scope.launch {
                     val app = context.applicationContext as PorteroApp
-                    val server = Server(name.trim(), url.trim(), token.trim())
+                    val server = Server(name.trim(), url.trim(), token.trim(), adminToken.trim())
                     // The outcome drives the save, not the text: matching on
                     // "Conectado" broke the moment the wording changed.
                     val probe = runCatching {

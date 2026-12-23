@@ -45,6 +45,7 @@ import app.portero.ui.CallScreen
 import app.portero.ui.CameraScreen
 import app.portero.ui.DeviceCard
 import app.portero.ui.HistoryScreen
+import app.portero.ui.PeopleScreen
 import app.portero.ui.HomeScreen
 import app.portero.ui.SettingsScreen
 import app.portero.update.InstallPermissionDialog
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
             var callCard by remember { mutableStateOf<DeviceCard?>(null) }
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
             var historyServer by remember { mutableStateOf<Server?>(null) }
+            var peopleServer by remember { mutableStateOf<Server?>(null) }
             var reload by remember { mutableStateOf(0) }
 
             val updateState by updateViewModel.state.collectAsStateWithLifecycle()
@@ -163,6 +165,12 @@ class MainActivity : ComponentActivity() {
                             onShowUpdate = updateViewModel::showAnnouncement,
                         )
 
+                        peopleServer != null -> PeopleScreen(
+                            api = app.api,
+                            server = peopleServer!!,
+                            onBack = { peopleServer = null },
+                        )
+
                         historyServer != null -> HistoryScreen(
                             api = app.api,
                             server = historyServer!!,
@@ -221,6 +229,7 @@ class MainActivity : ComponentActivity() {
                                 if (card.device.doorbell) callCard = card else camera = card
                             },
                             onHistory = { historyServer = it },
+                            onPeople = { peopleServer = it },
                             onSettings = { showSettings = true },
                             onRefresh = { reload += 1 },
                         )
