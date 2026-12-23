@@ -1,0 +1,38 @@
+# Dependabot cannot read a Gradle build. GitHub's dependency graph supports
+# neither static analysis nor its own graph jobs for Gradle, so the versions
+# this project ships have to be resolved and submitted explicitly - otherwise
+# alerts are enabled over an empty graph, which looks like safety and is not.
+#
+# Separate from ci.yml on purpose: submitting needs `contents: write`, and CI
+# runs on every pull request, including from forks. That job has no business
+# holding a write token.
+name: Dependency submission
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: dependency-submission-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  dependency-submission:
+    name: Resolve and submit the dependency graph
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The same JDK the build compiles against; resolving with a different
+      # one can pick different variants and submit a graph that is not what
+      # ships.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/dependency-submission@v6
