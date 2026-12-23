@@ -68,14 +68,23 @@ data class DoorbellAlert(
 ) {
     val access: Boolean get() = type == "AccessControllerEvent"
 
+    /**
+     * A card the station refused (HCNetSDK access minors 6-9: no right, outside
+     * its validity window, expired, unknown card).
+     */
+    val cardRejected: Boolean get() = access && major == 5 && minor in 6..9
+
     /** A short line for the call screen: door actions, motion and the rest. */
     val label: String
         get() = when {
             access && major == 5 && minor == 22 -> "Puerta abierta"
             access && major == 5 && minor == 25 -> "Puerta cerrada"
+            cardRejected -> "Tarjeta rechazada"
             access && major == 5 -> "Evento de puerta ($minor)"
+            access && major == 1 -> "Alarma del timbre"
             access && major == 3 -> "Acceso al timbre"
-            type.equals("motiondetection", ignoreCase = true) -> "Movimiento detectado"
+            type.equals("motiondetection", ignoreCase = true) ||
+                type.equals("VMD", ignoreCase = true) -> "Movimiento detectado"
             type.equals("humanDetection", ignoreCase = true) ||
                 type.equals("PeopleDetection", ignoreCase = true) -> "Persona detectada"
             type.equals("videoloss", ignoreCase = true) -> "Vídeo perdido"

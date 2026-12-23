@@ -25,6 +25,7 @@ import app.portero.PorteroApp
 import app.portero.R
 import app.portero.data.CallAction
 import app.portero.data.CallEvent
+import app.portero.data.DoorbellAlert
 import app.portero.data.HttpStatusException
 import app.portero.data.Server
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +60,7 @@ class CallService : Service() {
     private var ringTimeout: Job? = null
     private var ringingFrom: String? = null
     private var ringingServer: Server? = null
+    private val alertGate = AlertGate()
 
     private val api get() = (application as PorteroApp).api
     private val settingsRepo get() = (application as PorteroApp).settings
@@ -134,7 +137,15 @@ class CallService : Service() {
                         current.server != server
                     if (stale) {
                         current?.job?.cancel()
-                        streams[base] = Stream(server, scope.launch { loop(server) })
+                        streams[base] = Stream(
+                            server,
+                            scope.launch {
+                                coroutineScope {
+                                    launch { loop(server) }
+                                    launch { alertLoop(server) }
+                                }
+                            },
+                        )
                     }
                 }
                 Log.i(TAG, "watching ${wanted.size} server(s)")
@@ -175,6 +186,66 @@ class CallService : Service() {
             }
             delay(wait)
         }
+    }
+
+    /**
+     * Second stream per server: discrete doorbell alerts (motion, alarms,
+     * rejected cards). It never reports trouble itself; the call stream on the
+     * same server and token already does. A 404 means the backend has no
+     * doorbell, so there is nothing to wait for.
+     */
+    private suspend fun alertLoop(server: Server) {
+        var backoff = RetryPolicy.MIN_MS
+        while (true) {
+            var wait = backoff
+            try {
+                api.alerts(server).collect { alert ->
+                    backoff = RetryPolicy.MIN_MS
+                    onAlert(server, alert)
+                }
+                backoff = RetryPolicy.MIN_MS
+                wait = RetryPolicy.MIN_MS
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val status = e as? HttpStatusException
+                if (status?.isAuthFailure == true || status?.code == 404) {
+                    Log.i(TAG, "alert stream (${server.name}) stopped: ${e.message}")
+                    return
+                }
+                when (val decision = RetryPolicy.decide(e, backoff)) {
+                    RetryPolicy.Decision.GiveUp -> return
+                    is RetryPolicy.Decision.Wait -> {
+                        wait = decision.waitMs
+                        backoff = decision.nextBackoff
+                    }
+                }
+            }
+            delay(wait)
+        }
+    }
+
+    private fun onAlert(server: Server, alert: DoorbellAlert) {
+        val base = server.normalizedBase()
+        if (!alertGate.admit(base, alert, System.currentTimeMillis())) return
+        Log.i(TAG, "alert ${server.name} type=${alert.type} major=${alert.major} minor=${alert.minor}")
+        val title = server.name.ifBlank { getString(R.string.app_name) }
+        val notification = Notification.Builder(this, CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle(title)
+            .setContentText(listOf(alert.clock, alert.label).filter { it.isNotBlank() }.joinToString(" · "))
+            .setCategory(Notification.CATEGORY_EVENT)
+            .setAutoCancel(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this,
+                    4,
+                    Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .build()
+        notificationManager().notify(ALERT_NOTIFICATION_BASE + (base.hashCode() and 0xffff), notification)
     }
 
     /**
@@ -354,8 +425,14 @@ class CallService : Service() {
             getString(R.string.channel_service),
             NotificationManager.IMPORTANCE_LOW,
         )
+        val alerts = NotificationChannel(
+            CHANNEL_ALERTS,
+            getString(R.string.channel_alerts),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        )
         manager.createNotificationChannel(call)
         manager.createNotificationChannel(service)
+        manager.createNotificationChannel(alerts)
     }
 
     private fun canUseFullScreenIntent(): Boolean =
@@ -380,6 +457,8 @@ class CallService : Service() {
         private const val LEGACY_CHANNEL_CALL = "incoming_call"
         private const val CHANNEL_CALL = "incoming_call_v2"
         private const val CHANNEL_SERVICE = "service"
+        private const val CHANNEL_ALERTS = "doorbell_alerts"
+        private const val ALERT_NOTIFICATION_BASE = 1_000
         private const val SERVICE_NOTIFICATION_ID = 10
         private const val CALL_NOTIFICATION_ID = 11
         private const val RING_TIMEOUT_MS = 45_000L
