@@ -40,12 +40,15 @@ doorbell to ring on your phone and nothing else to leave your house, it is.
   device is locked.
 - Live video with the doorbell audio in the call screen.
 - Answer, hang up and open the pedestrian door.
+- See whether the door is open and keep it open (or resume normal control).
+- Doorbell access history from the device log.
+- Live door and motion alerts from the doorbell while the call screen is open.
 - Talk back from the phone.
 - Remembers the settings and reconnects after a reboot.
 
 ## What it does not do
 
-- No cloud recording, no snapshots gallery, no motion notifications.
+- No cloud recording, no snapshots gallery, no background motion notifications.
 - No multi-user sharing, no guest access.
 - No iOS app.
 - No background magic without a reachable backend: the app keeps one

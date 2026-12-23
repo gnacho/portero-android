@@ -4,6 +4,34 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class CallerInfo(
+    val buildingNo: Int = 0,
+    val floorNo: Int = 0,
+    val zoneNo: Int = 0,
+    val unitNo: Int = 0,
+    val devNo: Int = 0,
+    val devType: Int = 0,
+    val lockNum: Int = 0,
+    val status: String = "",
+)
+
+/**
+ * Access controller mode and door contact from `/api/state`. `lock` is the
+ * relay (0 locked, 1 open), `status` the mode (2 always open, 4 controlled)
+ * and `magnet` the door contact (0 closed, 1 open).
+ */
+@Serializable
+data class DoorStatus(
+    val lock: Int = 0,
+    val status: Int = 4,
+    val magnet: Int = 0,
+    val net: String = "",
+) {
+    val alwaysOpen: Boolean get() = status == 2
+    val isOpen: Boolean get() = magnet == 1 || lock == 1
+}
+
+@Serializable
 data class CallEvent(
     val call: String = "idle",
     val camera: String = "unknown",
@@ -11,6 +39,8 @@ data class CallEvent(
     val online: Boolean = false,
     @SerialName("updated_at") val updatedAt: String = "",
     val errors: List<String> = emptyList(),
+    val caller: CallerInfo? = null,
+    val door: DoorStatus? = null,
 ) {
     /** A call is active for anything the device does not report as idle. */
     val active: Boolean
@@ -24,9 +54,87 @@ data class CallEvent(
     }
 }
 
+/** One event from `GET /api/alerts`, read from the doorbell alertStream. */
+@Serializable
+data class DoorbellAlert(
+    val type: String = "",
+    val state: String = "",
+    val time: String = "",
+    val major: Int = 0,
+    val minor: Int = 0,
+    val serial: Long = 0,
+    val device: String = "",
+    val text: String = "",
+) {
+    val access: Boolean get() = type == "AccessControllerEvent"
+
+    /** A short line for the call screen: door actions, motion and the rest. */
+    val label: String
+        get() = when {
+            access && major == 5 && minor == 22 -> "Puerta abierta"
+            access && major == 5 && minor == 25 -> "Puerta cerrada"
+            access && major == 5 -> "Evento de puerta ($minor)"
+            access && major == 3 -> "Acceso al timbre"
+            type.equals("motiondetection", ignoreCase = true) -> "Movimiento detectado"
+            type.equals("humanDetection", ignoreCase = true) ||
+                type.equals("PeopleDetection", ignoreCase = true) -> "Persona detectada"
+            type.equals("videoloss", ignoreCase = true) -> "Vídeo perdido"
+            type.isNotBlank() -> type
+            else -> "Evento"
+        }
+
+    /** HH:mm from the device timestamp, or the raw time when it is shorter. */
+    val clock: String
+        get() {
+            val t = time.substringAfter('T')
+            return if (t.length >= 5) t.substring(0, 5) else time
+        }
+}
+
+@Serializable
+data class AccessEvent(
+    val major: Int = 0,
+    val minor: Int = 0,
+    val time: String = "",
+    val doorNo: Int = 0,
+    val cardNo: String = "",
+    val name: String = "",
+    val employeeNoString: String = "",
+    val netUser: String = "",
+    val remoteHostAddr: String = "",
+    val serialNo: Long = 0,
+    val pictureURL: String = "",
+) {
+    val title: String
+        get() = when {
+            name.isNotBlank() -> name
+            cardNo.isNotBlank() -> "Tarjeta $cardNo"
+            major == 5 && doorNo > 0 -> "Puerta $doorNo"
+            major == 5 -> "Evento de puerta"
+            major == 3 -> "Acceso web"
+            else -> "Evento $major/$minor"
+        }
+
+    val detail: String
+        get() = listOfNotNull(
+            employeeNoString.takeIf { it.isNotBlank() }?.let { "Empleado $it" },
+            remoteHostAddr.takeIf { it.isNotBlank() },
+            "$major/$minor",
+        ).joinToString(" · ")
+}
+
+@Serializable
+data class AccessHistory(
+    val total: Int = 0,
+    val events: List<AccessEvent> = emptyList(),
+)
+
 enum class CallAction(val wire: String) {
     ANSWER("answer"),
     HANGUP("hangup"),
     REJECT("reject"),
     OPEN("open"),
+    CLOSE("close"),
+    ALWAYS_OPEN("alwaysOpen"),
+    RESUME("resume"),
 }
