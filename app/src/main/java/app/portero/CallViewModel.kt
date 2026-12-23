@@ -30,10 +30,34 @@ class CallViewModel(
     private val mic = MicStreamer()
     private var talkCall: Call? = null
     private var pollJob: Job? = null
+    private var alertsJob: Job? = null
     private var wasActive = false
 
     init {
         poll()
+        followAlerts()
+    }
+
+    // followAlerts shows the latest door or motion event while the screen is
+    // open. It is best-effort: a server without /api/alerts closes the stream
+    // and the retry waits five seconds, the rest of the screen is unaffected.
+    private fun followAlerts() {
+        alertsJob?.cancel()
+        alertsJob = viewModelScope.launch {
+            while (true) {
+                val error = runCatching {
+                    api.alerts(server).collect { alert ->
+                        val line = buildString {
+                            append(alert.label)
+                            if (alert.clock.isNotBlank()) append(" · ").append(alert.clock)
+                        }
+                        _state.value = _state.value.copy(lastAlert = line)
+                    }
+                }.exceptionOrNull()
+                if (error is HttpStatusException && (error.isAuthFailure || error.isThrottled)) return@launch
+                delay(ALERT_RETRY_MS)
+            }
+        }
     }
 
     private fun poll() {
@@ -48,7 +72,11 @@ class CallViewModel(
                 val result = runCatching { withContext(Dispatchers.IO) { api.state(server) } }
                 result.onSuccess { event ->
                     backoff = RetryPolicy.MIN_MS
-                    _state.value = _state.value.copy(callState = event.call, ringing = event.ringing)
+                    _state.value = _state.value.copy(
+                        callState = event.call,
+                        ringing = event.ringing,
+                        door = event.door,
+                    )
                     // Only end the microphone when a call that was active finishes.
                     // Talking while idle is allowed: it is the intercom.
                     if (wasActive && !event.active) stopTalk("call ended")
@@ -125,6 +153,12 @@ class CallViewModel(
 
     fun openDoor() = action(CallAction.OPEN)
 
+    fun keepOpenDoor() = action(CallAction.ALWAYS_OPEN, success = "Puerta abierta hasta reanudar")
+
+    fun resumeDoor() = action(CallAction.RESUME, success = "Puerta en control normal")
+
+    fun closeDoor() = action(CallAction.CLOSE)
+
     private fun action(action: CallAction, success: String? = null, onFailure: () -> Unit = {}) {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, message = null)
@@ -139,6 +173,9 @@ class CallViewModel(
                     error != null -> friendlyError(error)
                     success != null -> success
                     action == CallAction.OPEN -> "Puerta abierta"
+                    action == CallAction.CLOSE -> "Puerta cerrada"
+                    action == CallAction.ALWAYS_OPEN -> "Puerta abierta hasta reanudar"
+                    action == CallAction.RESUME -> "Puerta en control normal"
                     action == CallAction.HANGUP -> "Llamada colgada"
                     action == CallAction.REJECT -> "Llamada rechazada"
                     else -> "Llamada contestada"
@@ -226,12 +263,14 @@ class CallViewModel(
 
     private companion object {
         const val POLL_MS = 1_000L
+        const val ALERT_RETRY_MS = 5_000L
     }
 
     override fun onCleared() {
         android.util.Log.i("CallViewModel", "onCleared")
         stopTalk("viewmodel cleared")
         pollJob?.cancel()
+        alertsJob?.cancel()
         super.onCleared()
     }
 }

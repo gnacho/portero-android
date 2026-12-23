@@ -76,17 +76,27 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
         }
     }
 
-    fun events(server: Server): Flow<CallEvent> = callbackFlow {
+    fun events(server: Server): Flow<CallEvent> =
+        sse(server.eventsUrl(), server.token) { data ->
+            runCatching { json.decodeFromString<CallEvent>(data) }.getOrNull()
+        }
+
+    fun alerts(server: Server): Flow<DoorbellAlert> =
+        sse(server.alertsUrl(), server.token) { data ->
+            runCatching { json.decodeFromString<DoorbellAlert>(data) }.getOrNull()
+        }
+
+    private fun <T : Any> sse(url: String, token: String, decode: (String) -> T?): Flow<T> = callbackFlow {
         val request = Request.Builder()
-            .url(server.eventsUrl())
-            .header("Authorization", "Bearer ${server.token}")
+            .url(url)
+            .header("Authorization", "Bearer $token")
             .header("Accept", "text/event-stream")
             .build()
 
         val listener = object : EventSourceListener() {
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                val parsed = runCatching { json.decodeFromString<CallEvent>(data) }.getOrNull()
-                if (parsed != null) trySend(parsed)
+                val parsed = decode(data) ?: return
+                trySend(parsed)
             }
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
@@ -103,6 +113,17 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
 
         val source = EventSources.createFactory(client).newEventSource(request, listener)
         awaitClose { source.cancel() }
+    }
+
+    suspend fun history(server: Server, limit: Int = 20, major: Int = 0): AccessHistory {
+        val request = Request.Builder()
+            .url(server.historyUrl(limit, major))
+            .header("Authorization", "Bearer ${server.token}")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw HttpStatusException.from(response)
+            return json.decodeFromString<AccessHistory>(response.body.string())
+        }
     }
 
     suspend fun state(server: Server): CallEvent {

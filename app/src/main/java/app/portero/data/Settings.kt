@@ -29,6 +29,11 @@ data class Server(
 
     fun eventsUrl(): String = normalizedBase() + "/api/events"
 
+    fun alertsUrl(): String = normalizedBase() + "/api/alerts"
+
+    fun historyUrl(limit: Int = 20, major: Int = 0): String =
+        normalizedBase() + "/api/history?limit=" + limit + "&major=" + major
+
     fun actionUrl(): String = normalizedBase() + "/api/action"
 
     fun talkUrl(): String = normalizedBase() + "/api/talk"

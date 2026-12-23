@@ -17,6 +17,12 @@
     <!-- Call screen -->
     <string name="call_hangup">Colgar</string>
     <string name="call_open_door">Abrir</string>
+    <string name="call_keep_open">Mantener abierta</string>
+    <string name="call_resume">Reanudar</string>
+    <string name="history_title">Historial</string>
+    <string name="history_empty">Sin eventos en el historial.</string>
+    <string name="history_total">%1$d eventos en el timbre</string>
+    <string name="history_error">No se pudo leer el historial</string>
     <string name="call_video">Vídeo</string>
     <string name="call_microphone">Micrófono</string>
     <string name="call_mic_on">Hablando…</string>

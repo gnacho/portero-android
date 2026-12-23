@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DoorFront
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,6 +59,7 @@ fun HomeScreen(
     error: String?,
     cacheDir: File,
     onOpen: (DeviceCard) -> Unit,
+    onHistory: (Server) -> Unit,
     onSettings: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -105,6 +107,7 @@ fun HomeScreen(
                     api = api,
                     cacheDir = cacheDir,
                     onClick = { onOpen(card) },
+                    onHistory = { onHistory(card.server) },
                 )
             }
             if (cards.isEmpty()) {
@@ -127,6 +130,7 @@ private fun DeviceTile(
     api: PorteroApi,
     cacheDir: File,
     onClick: () -> Unit,
+    onHistory: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -148,6 +152,15 @@ private fun DeviceTile(
             Column(Modifier.weight(1f)) {
                 Text(card.device.name, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(card.server.name, color = Color(0xFF93A1B3), style = MaterialTheme.typography.bodySmall)
+            }
+            if (card.device.doorbell) {
+                IconButton(onClick = onHistory) {
+                    Icon(
+                        Icons.Filled.History,
+                        contentDescription = stringResource(R.string.history_title),
+                        tint = Color(0xFF93A1B3),
+                    )
+                }
             }
         }
         val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, card.device.id) {

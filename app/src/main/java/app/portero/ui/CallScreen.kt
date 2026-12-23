@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Mic
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.portero.R
+import app.portero.data.DoorStatus
 import androidx.annotation.StringRes
 
 data class CallUiState(
@@ -54,7 +56,18 @@ data class CallUiState(
     val microphone: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
+    val door: DoorStatus? = null,
+    val lastAlert: String? = null,
 )
+
+/** Door mode and contact as one line; null when the device sends no door data. */
+fun doorLabel(door: DoorStatus?): String? = door?.let {
+    when {
+        it.alwaysOpen -> "Puerta abierta (fija)"
+        it.isOpen -> "Puerta abierta"
+        else -> "Puerta cerrada"
+    }
+}
 
 // callStateLabel keeps the device vocabulary out of the interface: the doorbell
 // reports idle, ringing and onCall, which are not words for a user to read.
@@ -76,6 +89,8 @@ fun CallScreen(
     onBack: () -> Unit,
     onOpenDoor: () -> Unit,
     onToggleMic: () -> Unit,
+    onKeepOpen: () -> Unit,
+    onResume: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
@@ -101,6 +116,22 @@ fun CallScreen(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
+        doorLabel(state.door)?.let {
+            Text(
+                text = it,
+                color = if (state.door?.isOpen == true || state.door?.alwaysOpen == true) Color(0xFFE0A03A) else Color(0xFF93A1B3),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        state.lastAlert?.let {
+            Text(
+                text = it,
+                color = Color(0xFF93A1B3),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
         state.message?.let {
             Text(it, color = Color(0xFFFFB4A8), modifier = Modifier.padding(horizontal = 16.dp))
         }
@@ -133,6 +164,22 @@ fun CallScreen(
                 onClick = onBack,
                 modifier = Modifier.weight(1f),
             )
+        }
+        state.door?.let { door ->
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ActionButton(
+                    label = stringResource(if (door.alwaysOpen) R.string.call_resume else R.string.call_keep_open),
+                    icon = Icons.Filled.Lock,
+                    color = Color(0xFFB07BFF),
+                    enabled = !state.busy,
+                    onClick = if (door.alwaysOpen) onResume else onKeepOpen,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Spacer(Modifier.height(16.dp))
         Row(

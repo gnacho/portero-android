@@ -44,6 +44,7 @@ import app.portero.service.CallService
 import app.portero.ui.CallScreen
 import app.portero.ui.CameraScreen
 import app.portero.ui.DeviceCard
+import app.portero.ui.HistoryScreen
 import app.portero.ui.HomeScreen
 import app.portero.ui.SettingsScreen
 import app.portero.update.InstallPermissionDialog
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
             var showSettings by remember { mutableStateOf(false) }
             var callCard by remember { mutableStateOf<DeviceCard?>(null) }
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
+            var historyServer by remember { mutableStateOf<Server?>(null) }
             var reload by remember { mutableStateOf(0) }
 
             val updateState by updateViewModel.state.collectAsStateWithLifecycle()
@@ -161,6 +163,12 @@ class MainActivity : ComponentActivity() {
                             onShowUpdate = updateViewModel::showAnnouncement,
                         )
 
+                        historyServer != null -> HistoryScreen(
+                            api = app.api,
+                            server = historyServer!!,
+                            onBack = { historyServer = null },
+                        )
+
                         camera != null -> CameraScreen(
                             api = app.api,
                             server = camera!!.server,
@@ -184,6 +192,8 @@ class MainActivity : ComponentActivity() {
                                 onBack = { dismissRing(); callCard = null },
                                 onOpenDoor = vm::openDoor,
                                 onToggleMic = vm::toggleMic,
+                                onKeepOpen = vm::keepOpenDoor,
+                                onResume = vm::resumeDoor,
                             )
                         }
 
@@ -210,6 +220,7 @@ class MainActivity : ComponentActivity() {
                             onOpen = { card ->
                                 if (card.device.doorbell) callCard = card else camera = card
                             },
+                            onHistory = { historyServer = it },
                             onSettings = { showSettings = true },
                             onRefresh = { reload += 1 },
                         )
@@ -217,7 +228,7 @@ class MainActivity : ComponentActivity() {
 
                     // The updater only ever shows over the resting home screen: never over a
                     // ringing call, an active call, the camera or the settings. #22
-                    val atRest = !showSettings && camera == null && callCard == null &&
+                    val atRest = !showSettings && camera == null && callCard == null && historyServer == null &&
                         servers.any { it.configured }
                     if (atRest && updateState.update != null && !updateState.announced) {
                         UpdateDialog(
