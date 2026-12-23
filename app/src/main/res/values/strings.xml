@@ -35,6 +35,12 @@
     <string name="action_delete">Borrar</string>
     <string name="settings_admin_token">Token de administrador (opcional)</string>
     <string name="settings_admin_token_help">Solo para gestionar personas, tarjetas y detección de movimiento. Uno de ADMIN_TOKENS del servidor.</string>
+    <string name="share_server">Compartir con otro móvil</string>
+    <string name="share_server_help">Envía un enlace con la dirección y el token del dispositivo. El token de administrador no se comparte. Quien tenga el enlace puede abrir la puerta: para poder revocarlo por separado, da a cada persona su propio token en DEVICE_TOKENS.</string>
+    <string name="share_add_title">Añadir portero compartido</string>
+    <string name="share_add_text">¿Añadir «%1$s» (%2$s)? Solo añádelo si te lo ha enviado alguien de confianza.</string>
+    <string name="share_add_failed">No se pudo conectar: %1$s</string>
+    <string name="share_add_confirm">Añadir</string>
     <string name="people_title">Personas y tarjetas</string>
     <string name="people_empty">No hay personas dadas de alta en el portero.</string>
     <string name="people_error">No se pudo leer el portero: %1$s</string>

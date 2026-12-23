@@ -1,5 +1,8 @@
 package app.portero.ui
 
+import app.portero.data.ShareLink
+import androidx.compose.material3.OutlinedButton
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -203,6 +206,17 @@ private fun ServerEditor(
             ),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (initial.configured) {
+            val chooserTitle = stringResource(R.string.share_server)
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, ShareLink.build(initial))
+                context.startActivity(Intent.createChooser(send, chooserTitle))
+            }) { Text(stringResource(R.string.share_server)) }
+            Text(stringResource(R.string.share_server_help), color = Color(0xFF93A1B3), style = MaterialTheme.typography.bodySmall)
+        }
         Spacer(Modifier.height(16.dp))
         Button(
             enabled = !busy,
