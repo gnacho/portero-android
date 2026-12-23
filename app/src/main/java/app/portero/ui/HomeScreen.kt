@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DoorFront
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +61,7 @@ fun HomeScreen(
     cacheDir: File,
     onOpen: (DeviceCard) -> Unit,
     onHistory: (Server) -> Unit,
+    onPeople: (Server) -> Unit,
     onSettings: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -108,6 +110,7 @@ fun HomeScreen(
                     cacheDir = cacheDir,
                     onClick = { onOpen(card) },
                     onHistory = { onHistory(card.server) },
+                    onPeople = { onPeople(card.server) },
                 )
             }
             if (cards.isEmpty()) {
@@ -131,6 +134,7 @@ private fun DeviceTile(
     cacheDir: File,
     onClick: () -> Unit,
     onHistory: () -> Unit,
+    onPeople: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -152,6 +156,15 @@ private fun DeviceTile(
             Column(Modifier.weight(1f)) {
                 Text(card.device.name, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(card.server.name, color = Color(0xFF93A1B3), style = MaterialTheme.typography.bodySmall)
+            }
+            if (card.device.doorbell && card.server.admin) {
+                IconButton(onClick = onPeople) {
+                    Icon(
+                        Icons.Filled.ManageAccounts,
+                        contentDescription = stringResource(R.string.people_title),
+                        tint = Color(0xFF93A1B3),
+                    )
+                }
             }
             if (card.device.doorbell) {
                 IconButton(onClick = onHistory) {

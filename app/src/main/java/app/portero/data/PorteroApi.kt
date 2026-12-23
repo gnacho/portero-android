@@ -4,6 +4,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -49,6 +51,12 @@ class HttpStatusException(
         }
     }
 }
+
+/**
+ * An admin call the backend or the station refused, with the sentence the
+ * backend wrote for people (`error`) and its stable code (`code`).
+ */
+class AdminException(val status: Int, val apiCode: String, message: String) : IOException(message)
 
 class PorteroApi(private val client: OkHttpClient = defaultClient()) {
 
@@ -148,6 +156,70 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException.from(response)
         }
+    }
+
+    // --- Admin: people, cards and motion detection (needs Server.adminToken) ---
+
+    private fun admin(server: Server, url: String): Request.Builder =
+        Request.Builder().url(url).header("Authorization", "Bearer ${server.adminToken}")
+
+    private fun adminCall(request: Request, timeoutSeconds: Long = 0): String {
+        val http = if (timeoutSeconds > 0) {
+            client.newBuilder().readTimeout(timeoutSeconds, TimeUnit.SECONDS).build()
+        } else {
+            client
+        }
+        http.newCall(request).execute().use { response ->
+            val body = response.body.string()
+            if (!response.isSuccessful) {
+                val err = runCatching { json.decodeFromString<ApiError>(body) }.getOrNull()
+                if (err != null && err.error.isNotBlank()) {
+                    throw AdminException(response.code, err.code, err.error)
+                }
+                throw HttpStatusException.from(response)
+            }
+            return body
+        }
+    }
+
+    fun people(server: Server): List<StationPerson> =
+        json.decodeFromString<StationPeople>(adminCall(admin(server, server.usersUrl()).build(), 40)).users
+
+    fun addPerson(server: Server, name: String, validTo: String = ""): String {
+        val payload = buildJsonObject {
+            put("name", name)
+            if (validTo.isNotBlank()) put("validTo", validTo)
+        }.toString().toRequestBody(JSON)
+        val body = adminCall(admin(server, server.usersUrl()).post(payload).build(), 40)
+        return json.decodeFromString<Map<String, String>>(body)["employeeNo"].orEmpty()
+    }
+
+    fun deletePerson(server: Server, employeeNo: String) {
+        adminCall(admin(server, server.userUrl(employeeNo)).delete().build(), 20)
+    }
+
+    fun addCard(server: Server, employeeNo: String, cardNo: String) {
+        val payload = buildJsonObject { put("cardNo", cardNo) }.toString().toRequestBody(JSON)
+        adminCall(admin(server, server.userCardsUrl(employeeNo)).post(payload).build(), 20)
+    }
+
+    fun deleteCard(server: Server, cardNo: String) {
+        adminCall(admin(server, server.cardUrl(cardNo)).delete().build(), 20)
+    }
+
+    /** Waits (about 10 s on the station) for a card at the door reader. */
+    fun captureCard(server: Server): String {
+        val empty = ByteArray(0).toRequestBody(JSON)
+        val body = adminCall(admin(server, server.captureUrl()).post(empty).build(), 60)
+        return json.decodeFromString<Map<String, String>>(body)["cardNo"].orEmpty()
+    }
+
+    fun motion(server: Server): MotionConfig =
+        json.decodeFromString(adminCall(admin(server, server.motionUrl()).build(), 20))
+
+    fun setMotion(server: Server, config: MotionConfig): MotionConfig {
+        val payload = json.encodeToString(MotionConfig.serializer(), config).toRequestBody(JSON)
+        return json.decodeFromString(adminCall(admin(server, server.motionUrl()).put(payload).build(), 20))
     }
 
     fun talkRequest(server: Server, body: RequestBody): Request =
