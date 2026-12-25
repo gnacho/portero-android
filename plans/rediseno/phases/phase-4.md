@@ -73,5 +73,7 @@ backend portero, que habla con wibox-daemon (add-on de Home Assistant).
 - Backend: gnacho/portero#88, desplegado en el CT 226 como `portero-wibox`
   (puerto 8099) con el flujo `wibox` en el go2rtc de Home Assistant.
 - App: portada nueva (#61) y pantallas Fermax en `feat/wibox-home`.
+- Publicada en `https://portero.cloudless.club/wibox` (misma URL, ruta propia
+  en el borde y proxy frpc aparte).
 - Pendiente: abrir dormida/despierta y el directo en el timbre real (la nube de
-  Fermax da `timeout esperando "login"` todo el día) y publicar el puerto 8099.
+  Fermax da `timeout esperando "login"` todo el día).
