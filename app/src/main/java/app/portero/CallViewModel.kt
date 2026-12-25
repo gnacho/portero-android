@@ -266,11 +266,20 @@ class CallViewModel(
         const val ALERT_RETRY_MS = 5_000L
     }
 
-    override fun onCleared() {
-        android.util.Log.i("CallViewModel", "onCleared")
-        stopTalk("viewmodel cleared")
+    /**
+     * Ends what the call screen started: microphone, polling and alerts. The
+     * screen holds this object with remember(), not through a ViewModelStore,
+     * so nobody calls onCleared for it. The scope stays alive on purpose:
+     * stopTalk needs it to give the audio request time to finish cleanly.
+     */
+    fun close() {
+        stopTalk("screen closed")
         pollJob?.cancel()
         alertsJob?.cancel()
+    }
+
+    override fun onCleared() {
+        close()
         super.onCleared()
     }
 }

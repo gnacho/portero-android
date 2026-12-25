@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import android.os.Build
 import app.portero.service.VendorAutostart
@@ -41,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.portero.PorteroApp
 import app.portero.data.Server
@@ -186,31 +190,17 @@ private fun ServerEditor(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
+        TokenField(
             value = token,
             onValueChange = { token = it },
-            label = { Text(stringResource(R.string.settings_token)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Ascii,
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-            ),
-            modifier = Modifier.fillMaxWidth(),
+            label = stringResource(R.string.settings_token),
         )
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
+        TokenField(
             value = adminToken,
             onValueChange = { adminToken = it },
-            label = { Text(stringResource(R.string.settings_admin_token)) },
-            supportingText = { Text(stringResource(R.string.settings_admin_token_help)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Ascii,
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-            ),
-            modifier = Modifier.fillMaxWidth(),
+            label = stringResource(R.string.settings_admin_token),
+            help = stringResource(R.string.settings_admin_token_help),
         )
         if (initial.configured) {
             val chooserTitle = stringResource(R.string.share_server)
@@ -274,6 +264,41 @@ private fun ServerEditor(
             Text(stringResource(R.string.settings_cancel))
         }
     }
+}
+
+/** A token opens the door, so it stays hidden until somebody asks to see it. */
+@Composable
+private fun TokenField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    help: String? = null,
+) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        supportingText = help?.let { text -> { Text(text) } },
+        singleLine = true,
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(
+                    if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = stringResource(
+                        if (visible) R.string.settings_token_hide else R.string.settings_token_show,
+                    ),
+                )
+            }
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
