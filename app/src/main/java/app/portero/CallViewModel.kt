@@ -49,6 +49,7 @@ class CallViewModel(
             while (true) {
                 val error = runCatching {
                     api.alerts(server).collect { alert ->
+                        if (alert.heartbeat) return@collect
                         val line = buildString {
                             append(alert.label)
                             if (alert.clock.isNotBlank()) append(" · ").append(alert.clock)
