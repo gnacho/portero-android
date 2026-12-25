@@ -85,6 +85,8 @@
     <string name="settings_name">Nombre (Casa, Oficina…)</string>
     <string name="settings_url">URL del servidor</string>
     <string name="settings_token">Token del dispositivo</string>
+    <string name="settings_token_show">Mostrar el token</string>
+    <string name="settings_token_hide">Ocultar el token</string>
     <string name="settings_save">Guardar y comprobar</string>
     <string name="settings_checking">Comprobando…</string>
     <string name="settings_cancel">Cancelar</string>
