@@ -1,5 +1,9 @@
 package app.portero.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsOff
 import app.portero.data.ServerInfo
 import app.portero.data.StationAudio
@@ -114,6 +118,10 @@ fun DoorSettingsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // The server fields of a working door stay read only until asked twice (#74).
+    var editServer by remember { mutableStateOf(false) }
+    var editAsk by remember { mutableIntStateOf(0) }
+    var showCaps by remember { mutableStateOf(false) }
 
     fun edited(): Server = initial.copy(
         name = name.trim(),
@@ -326,7 +334,20 @@ fun DoorSettingsScreen(
             (found?.caps ?: caps)?.let { c ->
                 SectionTitle(stringResource(R.string.settings_can_do))
                 SectionCard {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    OptionRow(
+                        icon = Icons.Filled.Check,
+                        title = stringResource(R.string.settings_can_do_count, DoorCapabilities.ALL.count { c.has(it) }, DoorCapabilities.ALL.size),
+                        hint = stringResource(if (showCaps) R.string.settings_can_do_hide else R.string.settings_can_do_show),
+                        onClick = { showCaps = !showCaps },
+                        trailing = {
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                modifier = Modifier.rotate(if (showCaps) 180f else 0f),
+                            )
+                        },
+                    )
+                    if (showCaps) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         DoorCapabilities.ALL.forEach { cap ->
                             val ok = c.has(cap)
                             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -364,9 +385,25 @@ fun DoorSettingsScreen(
             if (!isNew) {
                 SectionTitle(stringResource(R.string.settings_server))
                 SectionCard {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        ServerFields(url, { url = it }, token, { token = it }, adminToken, { adminToken = it })
-                        Spacer(Modifier.height(12.dp))
+                    if (editServer) {
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            ServerFields(url, { url = it }, token, { token = it }, adminToken, { adminToken = it })
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    } else {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            ReadRow(stringResource(R.string.settings_url), url)
+                            ReadRow(stringResource(R.string.settings_token), maskedToken(token, stringResource(R.string.server_no_token)))
+                            ReadRow(
+                                stringResource(R.string.server_admin_label),
+                                if (adminToken.isBlank()) stringResource(R.string.server_admin_none) else maskedToken(adminToken, ""),
+                            )
+                            TextButton(onClick = { editAsk = 1 }, modifier = Modifier.align(Alignment.End)) {
+                                Icon(Icons.Filled.Edit, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.server_edit))
+                            }
+                        }
                     }
                     if (initial.configured) {
                         val chooserTitle = stringResource(R.string.share_server)
@@ -430,6 +467,30 @@ fun DoorSettingsScreen(
         Spacer(Modifier.height(24.dp))
     }
 
+    if (editAsk > 0) {
+        AlertDialog(
+            onDismissRequest = { editAsk = 0 },
+            title = { Text(stringResource(if (editAsk == 1) R.string.server_edit_title else R.string.server_edit_sure_title)) },
+            text = { Text(stringResource(if (editAsk == 1) R.string.server_edit_warn else R.string.server_edit_sure)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (editAsk == 1) {
+                        editAsk = 2
+                    } else {
+                        editAsk = 0
+                        editServer = true
+                    }
+                }) {
+                    Text(
+                        stringResource(if (editAsk == 1) R.string.action_continue else R.string.server_edit_confirm),
+                        color = if (editAsk == 2) MaterialTheme.colorScheme.error else Color.Unspecified,
+                    )
+                }
+            },
+            dismissButton = { TextButton(onClick = { editAsk = 0 }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -445,6 +506,26 @@ fun DoorSettingsScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
+    }
+}
+
+/** A server value shown read only: label on the left, value on the right. */
+@Composable
+private fun ReadRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(value, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Only the last four characters of a token, enough to tell two apart. */
+internal fun maskedToken(token: String, empty: String): String {
+    val t = token.trim()
+    return when {
+        t.isEmpty() -> empty
+        t.length <= 4 -> "••••"
+        else -> "••••" + t.takeLast(4)
     }
 }
 
