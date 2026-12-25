@@ -73,6 +73,12 @@ data class DoorbellAlert(
     val access: Boolean get() = type == "AccessControllerEvent"
 
     /**
+     * The station repeats `videoloss` with state "inactive" every few seconds
+     * as a keep-alive: it means the video is fine, nothing happened (#65).
+     */
+    val heartbeat: Boolean get() = state.equals("inactive", ignoreCase = true)
+
+    /**
      * A card the station refused (HCNetSDK access minors 6-9: no right, outside
      * its validity window, expired, unknown card).
      */
