@@ -333,6 +333,7 @@ class MainActivity : ComponentActivity() {
                             onCheckUpdates = updateViewModel::checkNow,
                             onShowUpdate = updateViewModel::showAnnouncement,
                             onSetup = { showSetup = true },
+                            setupStatus = setupStatus,
                             appearance = Appearance.from(appearance),
                             onAppearance = { scope.launch { app.settings.setAppearance(it.wire) } },
                             addNew = addDoor,

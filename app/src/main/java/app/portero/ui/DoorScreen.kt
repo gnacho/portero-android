@@ -61,7 +61,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.portero.R
-import app.portero.data.AccessEvent
+import app.portero.data.ActivityFeed
+import app.portero.data.ActivityItem
+import app.portero.data.ActivityLog
+import app.portero.data.Capabilities
+import app.portero.data.DoorCapabilities
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.data.CallAction
 import app.portero.data.CallEvent
 import app.portero.data.PorteroApi
@@ -107,8 +112,17 @@ fun DoorScreen(
             delay(STATE_POLL_MS)
         }
     }
-    val latest by produceState<List<AccessEvent>?>(null, door.key) {
-        value = withContext(Dispatchers.IO) { runCatching { api.history(door.server, limit = 3).events }.getOrNull() }
+    val known by Capabilities.state.collectAsStateWithLifecycle()
+    val caps = remember(known, door.server) { Capabilities.of(door.server) }
+    val local by ActivityLog.state.collectAsStateWithLifecycle()
+    val station by produceState<List<ActivityItem>>(emptyList(), door.key, caps.hasHistory) {
+        if (!caps.hasHistory) return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching { ActivityFeed.fromAccess(door.key, api.history(door.server, limit = 20, major = 5).events) }.getOrDefault(emptyList())
+        }
+    }
+    val latest = remember(station, local, door.key) {
+        (station + ActivityFeed.fromLocal(local.filter { it.door == door.key })).sortedByDescending { it.at }.take(3)
     }
 
     fun act(action: CallAction, done: String) {
@@ -173,10 +187,10 @@ fun DoorScreen(
                     label = stringResource(if (busy) R.string.door_opening else R.string.door_swipe),
                     color = doorColor,
                     busy = busy,
-                    enabled = door.doorbell != null,
+                    enabled = door.doorbell != null && caps.has(DoorCapabilities.OPEN),
                     onOpen = { act(CallAction.OPEN, resources.getString(R.string.door_opened, door.title)) },
                 )
-                door.doorbell?.let { bell ->
+                door.doorbell?.takeIf { caps.canTalk }?.let { bell ->
                     Spacer(Modifier.height(12.dp))
                     FilledTonalButton(
                         onClick = { onTalk(bell) },
@@ -197,7 +211,7 @@ fun DoorScreen(
                         .background(MaterialTheme.colorScheme.surface),
                 ) {
                     val status = state?.door
-                    if (status != null) {
+                    if (status != null && caps.canKeepOpen) {
                         OptionRow(
                             icon = Icons.Filled.LockOpen,
                             title = stringResource(R.string.door_keep_open),
@@ -218,7 +232,7 @@ fun DoorScreen(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    if (door.server.admin) {
+                    if (door.server.admin && caps.hasCards) {
                         OptionRow(Icons.Filled.People, stringResource(R.string.people_title), stringResource(R.string.door_people_hint), onPeople)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
@@ -242,23 +256,10 @@ fun DoorScreen(
                         Text(stringResource(R.string.door_see_all), textDecoration = TextDecoration.Underline)
                     }
                 }
-                when (val events = latest) {
-                    null -> Unit
-                    else -> if (events.isEmpty()) {
-                        Text(stringResource(R.string.history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        events.forEach { event ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(event.title, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)
-                                    if (event.detail.isNotBlank()) {
-                                        Text(event.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                Text(event.time, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
+                if (latest.isEmpty()) {
+                    Text(stringResource(R.string.activity_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    latest.forEach { ActivityRow(it, door, showDoor = false) }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -330,29 +331,3 @@ private fun CameraThumb(
     }
 }
 
-@Composable
-private fun OptionRow(
-    icon: ImageVector,
-    title: String,
-    hint: String,
-    onClick: (() -> Unit)?,
-    trailing: @Composable () -> Unit = {
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    },
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
-            Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        trailing()
-    }
-}

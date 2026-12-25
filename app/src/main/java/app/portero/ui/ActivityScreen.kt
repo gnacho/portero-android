@@ -198,7 +198,7 @@ private fun ActivityKind.title(owner: String): String = when (this) {
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
-private fun ActivityRow(entry: ActivityItem, door: Door?, showDoor: Boolean) {
+internal fun ActivityRow(entry: ActivityItem, door: Door?, showDoor: Boolean) {
     val alert = entry.kind == ActivityKind.MISSED_CALL || entry.kind == ActivityKind.CARD_REJECTED
     val tint = if (alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(

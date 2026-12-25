@@ -42,7 +42,6 @@
 
     <!-- Call screen -->
     <string name="call_hangup">Colgar</string>
-    <string name="history_empty">Sin eventos en el historial.</string>
     <string name="action_refresh">Actualizar</string>
     <string name="activity_all">Todas</string>
     <string name="activity_today">Hoy</string>
@@ -103,18 +102,13 @@
 
     <!-- Settings screen -->
     <string name="settings_hint">Cada casa es un servidor: URL y token del dispositivo.</string>
-    <string name="settings_add">Añadir</string>
-    <string name="settings_delete">Borrar</string>
-    <string name="settings_none_yet">Ninguno todavía.</string>
     <string name="settings_server">Servidor</string>
     <string name="settings_name">Nombre (Casa, Oficina…)</string>
     <string name="settings_url">URL del servidor</string>
     <string name="settings_token">Token del dispositivo</string>
     <string name="settings_token_show">Mostrar el token</string>
     <string name="settings_token_hide">Ocultar el token</string>
-    <string name="settings_save">Guardar y comprobar</string>
     <string name="settings_checking">Comprobando…</string>
-    <string name="settings_cancel">Cancelar</string>
     <string name="settings_connected">Conectado · %1$d dispositivos</string>
     <string name="settings_error">Error: %1$s</string>
     <string name="service_token_rejected">El servidor ha rechazado el token. Revisa los ajustes: el teléfono no sonará.</string>
@@ -184,4 +178,43 @@
     <string name="door_latest">Lo último</string>
     <string name="door_see_all">Ver todo</string>
     <string name="door_live">En directo</string>
+    <string name="settings_my_doors">Mis puertas</string>
+    <string name="settings_add_door">Añadir una puerta</string>
+    <string name="settings_add_door_hint">Con la dirección y el token de su servidor</string>
+    <string name="settings_app_section">Aplicación</string>
+    <string name="settings_may_not_ring">Este móvil podría no sonar</string>
+    <plurals name="settings_missing">
+        <item quantity="one">Falta %1$d ajuste de Android</item>
+        <item quantity="other">Faltan %1$d ajustes de Android</item>
+    </plurals>
+    <string name="settings_fix">Arreglar</string>
+    <string name="settings_ready_to_ring">Todo listo para sonar</string>
+    <string name="settings_found">Encontrado: %1$s</string>
+    <string name="settings_door_section">Puerta</string>
+    <string name="settings_badge">Número o letras de la chapa</string>
+    <string name="settings_color">Color</string>
+    <string name="settings_phone_section">En este móvil</string>
+    <string name="settings_ring_here">Sonar en este móvil</string>
+    <string name="settings_ring_here_on">Las llamadas suenan y salen a pantalla completa</string>
+    <string name="settings_ring_here_off">No suena: las llamadas solo quedan en Actividad</string>
+    <string name="settings_ring_here_off_short">No suena aquí</string>
+    <string name="settings_can_do">Lo que puede hacer</string>
+    <string name="settings_cards_need_admin">Las personas y tarjetas necesitan el token de administrador.</string>
+    <string name="settings_check">Comprobar</string>
+    <string name="settings_save_door">Guardar puerta</string>
+    <string name="settings_remove_door">Quitar esta puerta</string>
+    <string name="settings_remove_confirm">¿Quitar %1$s de este móvil? El portero no cambia.</string>
+    <string name="type_hikvision">Hikvision</string>
+    <string name="type_home_assistant">Home Assistant</string>
+    <string name="cap_ring">Avisar cuando llaman</string>
+    <string name="cap_open">Abrir la puerta</string>
+    <string name="cap_door_state">Saber si está abierta</string>
+    <string name="cap_keep_open">Dejarla abierta</string>
+    <string name="cap_video">Ver la cámara</string>
+    <string name="cap_listen">Escuchar la calle</string>
+    <string name="cap_talk">Hablar por el portero</string>
+    <string name="cap_answer">Contestar y colgar</string>
+    <string name="cap_history">Historial de entradas</string>
+    <string name="cap_motion">Detección de movimiento</string>
+    <string name="cap_cards">Personas y tarjetas</string>
 </resources>

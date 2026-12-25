@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,13 +25,13 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,14 +44,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.portero.R
-import app.portero.data.MotionConfig
 import app.portero.data.PorteroApi
 import app.portero.data.Server
 import app.portero.data.StationPerson
@@ -60,11 +57,10 @@ import app.portero.data.maskCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 private sealed interface PeopleUi {
     data object Loading : PeopleUi
-    data class Loaded(val people: List<StationPerson>, val motion: MotionConfig?) : PeopleUi
+    data class Loaded(val people: List<StationPerson>) : PeopleUi
     data class Error(val message: String) : PeopleUi
 }
 
@@ -78,7 +74,7 @@ private sealed interface PeopleDialog {
 private val Muted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 private val ErrorColor: Color @Composable get() = MaterialTheme.colorScheme.error
 
-/** Manages the people and cards enrolled on the door station, and its motion detection. */
+/** Manages the people and cards enrolled on the door station. */
 @Composable
 fun PeopleScreen(
     api: PorteroApi,
@@ -95,9 +91,7 @@ fun PeopleScreen(
         value = PeopleUi.Loading
         value = runCatching {
             withContext(Dispatchers.IO) {
-                val people = api.people(server)
-                val motion = runCatching { api.motion(server) }.getOrNull()
-                PeopleUi.Loaded(people, motion)
+                PeopleUi.Loaded(api.people(server))
             }
         }.getOrElse { PeopleUi.Error(it.message ?: "") }
     }
@@ -162,11 +156,6 @@ fun PeopleScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
-                ui.motion?.let { motion ->
-                    item {
-                        MotionCard(motion, enabled = !busy) { next -> change { api.setMotion(server, next) } }
-                    }
-                }
                 if (ui.people.isEmpty()) {
                     item { Text(stringResource(R.string.people_empty), color = Muted) }
                 }
@@ -213,41 +202,6 @@ fun PeopleScreen(
     }
 }
 
-@Composable
-private fun MotionCard(motion: MotionConfig, enabled: Boolean, onChange: (MotionConfig) -> Unit) {
-    var sensitivity by remember(motion) { mutableStateOf(motion.sensitivity.toFloat()) }
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.people_motion), color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)
-                Text(stringResource(R.string.people_motion_help), color = Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(
-                checked = motion.enabled,
-                enabled = enabled,
-                onCheckedChange = { onChange(motion.copy(enabled = it)) },
-            )
-        }
-        Text(
-            stringResource(R.string.people_sensitivity, sensitivity.roundToInt()),
-            color = Muted,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Slider(
-            value = sensitivity,
-            onValueChange = { sensitivity = it },
-            onValueChangeFinished = {
-                val level = sensitivity.roundToInt()
-                if (level != motion.sensitivity) onChange(motion.copy(sensitivity = level))
-            },
-            valueRange = 1f..6f,
-            steps = 4,
-            enabled = enabled,
-        )
-    }
-}
 
 @Composable
 private fun PersonCard(
@@ -257,35 +211,54 @@ private fun PersonCard(
     onDeleteCard: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(person.name.ifBlank { person.employeeNo }, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)
-                Text(
-                    listOf("#" + person.employeeNo, person.validity).filter { it.isNotBlank() }.joinToString(" · "),
-                    color = Muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            IconButton(onClick = onDelete, enabled = enabled) {
-                Icon(Icons.Filled.Delete, stringResource(R.string.people_delete_person), tint = ErrorColor)
-            }
-        }
-        person.cards.forEach { card ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.CreditCard, null, tint = Muted, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(maskCard(card), color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onDeleteCard(card) }, enabled = enabled) {
-                    Icon(Icons.Filled.Delete, stringResource(R.string.people_delete_card), tint = Muted)
+    SectionCard {
+        OptionRow(
+            icon = null,
+            title = person.name.ifBlank { person.employeeNo },
+            hint = listOf("#" + person.employeeNo, person.validity).filter { it.isNotBlank() }.joinToString(" · "),
+            onClick = null,
+            leading = {
+                Box(
+                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        person.name.trim().take(1).uppercase().ifBlank { "#" },
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
-            }
+            },
+            trailing = {
+                IconButton(onClick = onDelete, enabled = enabled) {
+                    Icon(Icons.Filled.Delete, stringResource(R.string.people_delete_person), tint = ErrorColor)
+                }
+            },
+        )
+        person.cards.forEach { card ->
+            SectionDivider()
+            OptionRow(
+                icon = Icons.Filled.CreditCard,
+                title = maskCard(card),
+                hint = null,
+                onClick = null,
+                titleColor = MaterialTheme.colorScheme.onSurface,
+                trailing = {
+                    IconButton(onClick = { onDeleteCard(card) }, enabled = enabled) {
+                        Icon(Icons.Filled.Delete, stringResource(R.string.people_delete_card), tint = Muted)
+                    }
+                },
+            )
         }
-        OutlinedButton(onClick = onAddCard, enabled = enabled) {
-            Text(stringResource(R.string.people_add_card))
-        }
+        SectionDivider()
+        OptionRow(
+            icon = Icons.Filled.Add,
+            title = stringResource(R.string.people_add_card),
+            hint = null,
+            onClick = if (enabled) onAddCard else null,
+            titleColor = MaterialTheme.colorScheme.primary,
+            trailing = {},
+        )
     }
 }
 
