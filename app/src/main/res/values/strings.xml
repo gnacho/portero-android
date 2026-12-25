@@ -8,8 +8,28 @@
     <string name="call_answer">Contestar</string>
     <string name="call_reject">Rechazar</string>
     <string name="service_listening">Escuchando los videoporteros</string>
+    <string name="setup_title">Para que el timbre suene</string>
+    <string name="setup_intro">portero no usa la nube de Hikvision: el móvil escucha al portero de casa todo el rato. Para eso Android tiene que dejarle. Revisa lo que está en naranja.</string>
+    <string name="setup_ready">Todo listo: el móvil sonará cuando llamen al timbre.</string>
+    <string name="setup_done">Continuar</string>
+    <string name="setup_later">Lo haré más tarde</string>
+    <string name="setup_fix">Abrir ajuste</string>
+    <string name="setup_state_ok">Correcto</string>
+    <string name="setup_state_missing">Falta</string>
+    <string name="setup_vendor_done">Ya lo he hecho</string>
+    <string name="setup_vendor_undo">Desmarcar</string>
+    <string name="setup_notifications">Notificaciones</string>
+    <string name="setup_notifications_hint">Sin ellas, ni la llamada ni los avisos pueden sonar. Revisa también que el canal de llamada entrante no esté silenciado.</string>
+    <string name="setup_full_screen">Llamada a pantalla completa</string>
+    <string name="setup_full_screen_hint">Para que la llamada aparezca encima de todo, también con el móvil bloqueado, y no como una notificación pequeña.</string>
+    <string name="setup_battery">Batería sin restricciones</string>
+    <string name="setup_battery_hint">Si Android ahorra batería con portero, corta la escucha y el timbre no llega.</string>
+    <string name="setup_microphone">Micrófono (opcional)</string>
+    <string name="setup_microphone_hint">Solo hace falta para hablar con quien llama. El timbre suena igual sin él.</string>
+    <string name="setup_open">Comprobar que el timbre sonará</string>
+    <string name="setup_home_warning">El timbre podría no sonar en este móvil. Toca para revisarlo.</string>
     <string name="background_title">Permitir que siga en segundo plano</string>
-    <string name="background_hint">Este móvil puede cerrar portero aunque tenga la batería sin restricciones, y entonces el timbre no suena. Pulsa aquí, busca portero, desactiva la gestión automática y deja activados el inicio automático, el inicio secundario y la ejecución en segundo plano.</string>
+    <string name="background_hint">Este móvil puede cerrar portero aunque tenga la batería sin restricciones, y entonces el timbre no suena. Abre el ajuste, busca portero, desactiva la gestión automática y deja activados el inicio automático, el inicio secundario y la ejecución en segundo plano. La app no puede comprobarlo: márcalo cuando lo hayas hecho.</string>
 
     <!-- Call states, shown instead of the raw ISAPI value -->
     <string name="state_ringing">Llamando a la puerta</string>

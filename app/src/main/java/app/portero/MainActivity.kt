@@ -1,14 +1,9 @@
 package app.portero
 
-import android.Manifest
-import android.app.NotificationManager
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -36,14 +31,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.data.Device
 import app.portero.data.Server
 import app.portero.data.ShareLink
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
+import app.portero.data.SetupItem
+import app.portero.data.SetupStatus
 import app.portero.service.CallService
+import app.portero.service.SetupChecks
+import app.portero.ui.SetupScreen
+import androidx.lifecycle.lifecycleScope
 import app.portero.ui.CameraScreen
 import app.portero.ui.DeviceCard
 import app.portero.ui.DoorbellCall
@@ -65,7 +64,38 @@ class MainActivity : ComponentActivity() {
 
     private val permissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { }
+    ) { refreshSetup() }
+
+    /** Live state of the setup checklist, re-read whenever the app comes back. */
+    private var setupStatus by mutableStateOf<SetupStatus?>(null)
+
+    /**
+     * Permissions already asked for in this session. Android stops showing the
+     * runtime dialog after two refusals, so a second tap opens the settings page.
+     */
+    private val askedPermissions = mutableSetOf<String>()
+
+    override fun onResume() {
+        super.onResume()
+        refreshSetup()
+    }
+
+    private fun refreshSetup() {
+        val app = application as PorteroApp
+        lifecycleScope.launch {
+            val confirmed = app.settings.vendorAutostartConfirmed.first()
+            setupStatus = SetupChecks.read(this@MainActivity, confirmed)
+        }
+    }
+
+    private fun fixSetup(item: SetupItem) {
+        val permission = SetupChecks.permissionFor(item)
+        if (permission != null && askedPermissions.add(permission)) {
+            permissions.launch(arrayOf(permission))
+        } else {
+            SetupChecks.openSettings(this, item)
+        }
+    }
 
     private val updateViewModel: UpdateViewModel by viewModels {
         val app = application as PorteroApp
@@ -78,9 +108,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestPermissionsIfNeeded()
-        requestBatteryExemption()
-        requestFullScreenIntentPermission()
+        // Permissions and system settings are asked for from the setup
+        // checklist, one at a time and explained, not fired all at once here.
 
         sharedServer = ShareLink.parse(intent?.dataString)
         setContent {
@@ -98,8 +127,14 @@ class MainActivity : ComponentActivity() {
             var historyServer by remember { mutableStateOf<Server?>(null) }
             var peopleServer by remember { mutableStateOf<Server?>(null) }
             var reload by remember { mutableStateOf(0) }
+            var showSetup by remember { mutableStateOf(false) }
 
             val updateState by updateViewModel.state.collectAsStateWithLifecycle()
+
+            LaunchedEffect(Unit) {
+                // Once after install, and once more when a release adds a step.
+                if (app.settings.setupSeenRevision.first() < SetupChecks.REVISION) showSetup = true
+            }
 
             LaunchedEffect(Unit) {
                 servers = app.settings.servers.first()
@@ -144,6 +179,23 @@ class MainActivity : ComponentActivity() {
                         .safeDrawingPadding(),
                 ) {
                     when {
+                        // Never over a ringing call; otherwise first, so leaving it
+                        // returns to whichever screen opened it.
+                        showSetup && callCard == null && setupStatus != null -> SetupScreen(
+                            status = setupStatus!!,
+                            onFix = ::fixSetup,
+                            onVendorConfirmed = { confirmed ->
+                                scope.launch {
+                                    app.settings.setVendorAutostartConfirmed(confirmed)
+                                    refreshSetup()
+                                }
+                            },
+                            onDone = {
+                                showSetup = false
+                                scope.launch { app.settings.markSetupSeen(SetupChecks.REVISION) }
+                            },
+                        )
+
                         showSettings -> SettingsScreen(
                             servers = servers,
                             onBack = { showSettings = false },
@@ -157,6 +209,7 @@ class MainActivity : ComponentActivity() {
                             updateState = updateState,
                             onCheckUpdates = updateViewModel::checkNow,
                             onShowUpdate = updateViewModel::showAnnouncement,
+                            onSetup = { showSetup = true },
                         )
 
                         peopleServer != null -> PeopleScreen(
@@ -216,6 +269,8 @@ class MainActivity : ComponentActivity() {
                             onPeople = { peopleServer = it },
                             onSettings = { showSettings = true },
                             onRefresh = { reload += 1 },
+                            setupWarning = setupStatus?.ready == false,
+                            onSetup = { showSetup = true },
                         )
                     }
 
@@ -263,7 +318,7 @@ class MainActivity : ComponentActivity() {
 
                     // The updater only ever shows over the resting home screen: never over a
                     // ringing call, an active call, the camera or the settings. #22
-                    val atRest = !showSettings && camera == null && callCard == null && historyServer == null &&
+                    val atRest = !showSetup && !showSettings && camera == null && callCard == null && historyServer == null &&
                         servers.any { it.configured }
                     if (atRest && updateState.update != null && !updateState.announced) {
                         UpdateDialog(
@@ -305,43 +360,6 @@ class MainActivity : ComponentActivity() {
 
     private fun dismissRing() {
         startService(Intent(this, CallService::class.java).setAction(CallService.ACTION_DISMISS))
-    }
-
-    private fun requestBatteryExemption() {
-        val power = getSystemService(PowerManager::class.java)
-        if (power.isIgnoringBatteryOptimizations(packageName)) return
-        val intent = Intent(
-            AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:$packageName"),
-        )
-        runCatching { startActivity(intent) }
-    }
-
-    /**
-     * Since Android 14 the full-screen intent permission is only auto-granted to
-     * calling and alarm apps, and the user can revoke it. Without it the incoming
-     * call is downgraded to a banner, so send the user to the settings page.
-     */
-    private fun requestFullScreenIntentPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        val notifications = getSystemService(NotificationManager::class.java) ?: return
-        if (notifications.canUseFullScreenIntent()) return
-        val intent = Intent(
-            AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-            Uri.parse("package:$packageName"),
-        )
-        runCatching { startActivity(intent) }
-    }
-
-    private fun requestPermissionsIfNeeded() {
-        val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            wanted += Manifest.permission.POST_NOTIFICATIONS
-        }
-        val missing = wanted.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) permissions.launch(missing.toTypedArray())
     }
 
     companion object {
