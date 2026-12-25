@@ -1,5 +1,29 @@
 package app.portero
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DoorFront
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import app.portero.ui.BadgePlate
+import app.portero.ui.Door
+import app.portero.ui.theme.Appearance
+import app.portero.ui.theme.PorteroTheme
+import app.portero.ui.theme.VideoScheme
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -20,7 +44,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,13 +144,15 @@ class MainActivity : ComponentActivity() {
             var cards by remember { mutableStateOf<List<DeviceCard>>(emptyList()) }
             var loading by remember { mutableStateOf(true) }
             var error by remember { mutableStateOf<String?>(null) }
-            var showSettings by remember { mutableStateOf(false) }
+            var tab by rememberSaveable { mutableStateOf(Tab.DOORS) }
+            var addDoor by remember { mutableStateOf(false) }
             var callCard by remember { mutableStateOf<DeviceCard?>(null) }
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
-            var historyServer by remember { mutableStateOf<Server?>(null) }
+            var activityServer by remember { mutableStateOf<String?>(null) }
             var peopleServer by remember { mutableStateOf<Server?>(null) }
             var reload by remember { mutableStateOf(0) }
             var showSetup by remember { mutableStateOf(false) }
+            val appearance by app.settings.appearance.collectAsStateWithLifecycle(initialValue = "system")
 
             val updateState by updateViewModel.state.collectAsStateWithLifecycle()
 
@@ -169,15 +194,32 @@ class MainActivity : ComponentActivity() {
                 loading = false
             }
 
-            MaterialTheme(colorScheme = darkScheme) {
+            val doors = remember(servers, cards) { Door.group(servers, cards) }
+            val onVideo = callCard != null || camera != null
+            // A sub-screen covers the tabs; only the three main screens show the bar.
+            val atTabs = !onVideo && !showSetup && peopleServer == null && servers.any { it.configured }
+
+            PorteroTheme(Appearance.from(appearance)) {
+                val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val view = LocalView.current
+                SideEffect {
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !dark && !onVideo
+                        isAppearanceLightNavigationBars = !dark && !onVideo
+                    }
+                }
+                BackHandler(enabled = atTabs && tab != Tab.DOORS) { tab = Tab.DOORS }
+
                 // Android 15+ forces edge-to-edge, so without this the title bar
                 // sits under the status bar and its buttons eat no touches. #10
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color(0xFF0B0F14))
+                        .background(if (onVideo) VideoScheme.background else MaterialTheme.colorScheme.background)
                         .safeDrawingPadding(),
                 ) {
+                  Column(Modifier.fillMaxSize()) {
+                   Box(Modifier.weight(1f)) {
                     when {
                         // Never over a ringing call; otherwise first, so leaving it
                         // returns to whichever screen opened it.
@@ -196,9 +238,50 @@ class MainActivity : ComponentActivity() {
                             },
                         )
 
-                        showSettings -> SettingsScreen(
+                        callCard != null -> MaterialTheme(colorScheme = VideoScheme) {
+                            val card = callCard!!
+                            DoorbellCall(
+                                api = app.api,
+                                server = card.server,
+                                stream = card.device.stream,
+                                onDismissRing = ::dismissRing,
+                                onClose = { callCard = null },
+                            )
+                        }
+
+                        camera != null -> MaterialTheme(colorScheme = VideoScheme) {
+                            CameraScreen(
+                                api = app.api,
+                                server = camera!!.server,
+                                device = camera!!.device,
+                                onBack = { camera = null },
+                            )
+                        }
+
+                        peopleServer != null -> PeopleScreen(
+                            api = app.api,
+                            server = peopleServer!!,
+                            onBack = { peopleServer = null },
+                        )
+
+                        // Without this branch offering a way in, a clean install
+                        // could never reach the settings screen. See issue #8.
+                        servers.none { it.configured } && tab != Tab.SETTINGS -> Column(
+                            Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        ) {
+                            Text(stringResource(R.string.home_no_doorbell), color = MaterialTheme.colorScheme.onBackground)
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = { tab = Tab.SETTINGS; addDoor = true }) {
+                                Text(stringResource(R.string.home_add_server))
+                            }
+                        }
+
+                        tab == Tab.SETTINGS -> SettingsScreen(
                             servers = servers,
-                            onBack = { showSettings = false },
+                            // On a clean install there are no tabs to go back to yet.
+                            onBack = if (servers.none { it.configured }) ({ tab = Tab.DOORS }) else null,
                             onChanged = {
                                 scope.launch {
                                     servers = app.settings.servers.first()
@@ -210,69 +293,70 @@ class MainActivity : ComponentActivity() {
                             onCheckUpdates = updateViewModel::checkNow,
                             onShowUpdate = updateViewModel::showAnnouncement,
                             onSetup = { showSetup = true },
+                            appearance = Appearance.from(appearance),
+                            onAppearance = { scope.launch { app.settings.setAppearance(it.wire) } },
+                            addNew = addDoor,
+                            onAddConsumed = { addDoor = false },
                         )
 
-                        peopleServer != null -> PeopleScreen(
-                            api = app.api,
-                            server = peopleServer!!,
-                            onBack = { peopleServer = null },
-                        )
-
-                        historyServer != null -> HistoryScreen(
-                            api = app.api,
-                            server = historyServer!!,
-                            onBack = { historyServer = null },
-                        )
-
-                        camera != null -> CameraScreen(
-                            api = app.api,
-                            server = camera!!.server,
-                            device = camera!!.device,
-                            onBack = { camera = null },
-                        )
-
-                        callCard != null -> {
-                            val card = callCard!!
-                            DoorbellCall(
-                                api = app.api,
-                                server = card.server,
-                                stream = card.device.stream,
-                                onDismissRing = ::dismissRing,
-                                onClose = { callCard = null },
-                            )
-                        }
-
-                        // Without this branch offering a way in, a clean install
-                        // could never reach the settings screen. See issue #8.
-                        servers.none { it.configured } -> Column(
-                            Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                        ) {
-                            Text(stringResource(R.string.home_no_doorbell), color = Color.White)
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = { showSettings = true }) {
-                                Text(stringResource(R.string.home_add_server))
+                        tab == Tab.ACTIVITY -> {
+                            val selected = doors.firstOrNull { it.key == activityServer } ?: doors.firstOrNull()
+                            Column(Modifier.fillMaxSize()) {
+                                if (doors.size > 1) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        doors.forEach { door ->
+                                            FilterChip(
+                                                selected = door.key == selected?.key,
+                                                onClick = { activityServer = door.key },
+                                                label = { Text(door.title) },
+                                                leadingIcon = { BadgePlate(door.badge, Modifier.size(22.dp)) },
+                                            )
+                                        }
+                                    }
+                                }
+                                selected?.let { door ->
+                                    key(door.key) { HistoryScreen(api = app.api, server = door.server) }
+                                }
                             }
                         }
 
                         else -> HomeScreen(
                             api = app.api,
-                            cards = cards,
+                            doors = doors,
                             loading = loading,
                             error = error,
                             cacheDir = cacheDir,
                             onOpen = { card ->
                                 if (card.device.doorbell) callCard = card else camera = card
                             },
-                            onHistory = { historyServer = it },
                             onPeople = { peopleServer = it },
-                            onSettings = { showSettings = true },
+                            onAddDoor = { tab = Tab.SETTINGS; addDoor = true },
                             onRefresh = { reload += 1 },
                             setupWarning = setupStatus?.ready == false,
                             onSetup = { showSetup = true },
                         )
                     }
+                   }
+                    if (atTabs) {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                            listOf(
+                                Triple(Tab.DOORS, Icons.Filled.DoorFront, R.string.nav_doors),
+                                Triple(Tab.ACTIVITY, Icons.Filled.History, R.string.nav_activity),
+                                Triple(Tab.SETTINGS, Icons.Filled.Settings, R.string.nav_settings),
+                            ).forEach { (value, icon, label) ->
+                                NavigationBarItem(
+                                    selected = tab == value,
+                                    onClick = { tab = value },
+                                    icon = { Icon(icon, contentDescription = null) },
+                                    label = { Text(stringResource(label)) },
+                                )
+                            }
+                        }
+                    }
+                  }
 
                     sharedServer?.let { shared ->
                         var adding by remember(shared) { mutableStateOf(false) }
@@ -285,7 +369,7 @@ class MainActivity : ComponentActivity() {
                                     Text(stringResource(R.string.share_add_text, shared.name.ifBlank { "-" }, shared.baseUrl))
                                     failure?.let {
                                         Spacer(Modifier.height(8.dp))
-                                        Text(stringResource(R.string.share_add_failed, it), color = Color(0xFFFFB4A8))
+                                        Text(stringResource(R.string.share_add_failed, it), color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             },
@@ -318,8 +402,7 @@ class MainActivity : ComponentActivity() {
 
                     // The updater only ever shows over the resting home screen: never over a
                     // ringing call, an active call, the camera or the settings. #22
-                    val atRest = !showSetup && !showSettings && camera == null && callCard == null && historyServer == null &&
-                        servers.any { it.configured }
+                    val atRest = atTabs && tab == Tab.DOORS
                     if (atRest && updateState.update != null && !updateState.announced) {
                         UpdateDialog(
                             state = updateState,
@@ -362,13 +445,8 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, CallService::class.java).setAction(CallService.ACTION_DISMISS))
     }
 
-    companion object {
-        internal val darkScheme = darkColorScheme(
-            primary = Color(0xFF3F8CFF),
-            background = Color(0xFF0B0F14),
-            surface = Color(0xFF141A22),
-        )
-    }
+    /** The three screens of the bottom bar. */
+    private enum class Tab { DOORS, ACTIVITY, SETTINGS }
 }
 
 @Suppress("unused")

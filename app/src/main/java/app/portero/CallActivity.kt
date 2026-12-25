@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
+import app.portero.ui.theme.VideoScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,7 @@ class CallActivity : ComponentActivity() {
                 val calling = servers.firstOrNull { it.normalizedBase() == requested } ?: servers.firstOrNull()
                 if (calling == null) finish() else server = calling
             }
-            MaterialTheme(colorScheme = MainActivity.darkScheme) {
+            MaterialTheme(colorScheme = VideoScheme) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF0B0F14)).safeDrawingPadding()) {
                     server?.let {
                         DoorbellCall(

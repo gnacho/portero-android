@@ -138,4 +138,26 @@
     <string name="update_permission_message">Android necesita tu permiso para que esta app instale la actualización. Permítelo en el ajuste del sistema que se abre a continuación.</string>
     <string name="update_permission_open">Abrir ajuste</string>
     <string name="cancel">Cancelar</string>
+
+    <!-- Redesign phase 1: doors home, navigation, appearance -->
+    <string name="doors_title">Puertas</string>
+    <string name="doors_add">Añadir puerta</string>
+    <string name="doors_cameras">Cámaras</string>
+    <string name="door_swipe">Desliza para abrir</string>
+    <string name="door_opening">Abriendo…</string>
+    <string name="door_opened">%1$s abierta</string>
+    <string name="door_open_failed">No se pudo abrir: %1$s</string>
+    <string name="door_closed">Cerrada</string>
+    <string name="door_is_open">Abierta</string>
+    <string name="door_always_open">Siempre abierta</string>
+    <string name="door_offline">Sin conexión con el portero</string>
+    <string name="door_unknown">Comprobando…</string>
+    <string name="door_image_at">Imagen de las %1$s</string>
+    <string name="nav_doors">Puertas</string>
+    <string name="nav_activity">Actividad</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="appearance_title">Aspecto</string>
+    <string name="appearance_system">Como el sistema</string>
+    <string name="appearance_light">Claro</string>
+    <string name="appearance_dark">Oscuro</string>
 </resources>

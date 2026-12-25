@@ -55,7 +55,7 @@
             android:launchMode="singleTask"
             android:showWhenLocked="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Portero"
+            android:theme="@style/Theme.Portero.Call"
             android:turnScreenOn="true" />
 
         <!--

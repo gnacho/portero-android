@@ -75,8 +75,8 @@ private sealed interface PeopleDialog {
     data class DeleteCard(val person: StationPerson, val cardNo: String) : PeopleDialog
 }
 
-private val Muted = Color(0xFF93A1B3)
-private val ErrorColor = Color(0xFFFFB4A8)
+private val Muted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+private val ErrorColor: Color @Composable get() = MaterialTheme.colorScheme.error
 
 /** Manages the people and cards enrolled on the door station, and its motion detection. */
 @Composable
@@ -115,30 +115,30 @@ fun PeopleScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = MaterialTheme.colorScheme.onBackground)
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     stringResource(R.string.people_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 if (server.name.isNotBlank()) {
                     Text(server.name, color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
             IconButton(onClick = { dialog = PeopleDialog.AddPerson }, enabled = !busy) {
-                Icon(Icons.Filled.PersonAdd, stringResource(R.string.people_add_person), tint = Color.White)
+                Icon(Icons.Filled.PersonAdd, stringResource(R.string.people_add_person), tint = MaterialTheme.colorScheme.onBackground)
             }
             IconButton(onClick = { reload += 1 }) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, tint = Color.White)
+                Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground)
             }
         }
 
@@ -217,11 +217,11 @@ fun PeopleScreen(
 private fun MotionCard(motion: MotionConfig, enabled: Boolean, onChange: (MotionConfig) -> Unit) {
     var sensitivity by remember(motion) { mutableStateOf(motion.sensitivity.toFloat()) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF141A22)).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.people_motion), color = Color.White, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.people_motion), color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)
                 Text(stringResource(R.string.people_motion_help), color = Muted, style = MaterialTheme.typography.bodySmall)
             }
             Switch(
@@ -258,11 +258,11 @@ private fun PersonCard(
     onDelete: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF141A22)).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(person.name.ifBlank { person.employeeNo }, color = Color.White, fontWeight = FontWeight.Medium)
+                Text(person.name.ifBlank { person.employeeNo }, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)
                 Text(
                     listOf("#" + person.employeeNo, person.validity).filter { it.isNotBlank() }.joinToString(" · "),
                     color = Muted,
@@ -277,7 +277,7 @@ private fun PersonCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.CreditCard, null, tint = Muted, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(maskCard(card), color = Color.White, modifier = Modifier.weight(1f))
+                Text(maskCard(card), color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
                 IconButton(onClick = { onDeleteCard(card) }, enabled = enabled) {
                     Icon(Icons.Filled.Delete, stringResource(R.string.people_delete_card), tint = Muted)
                 }
