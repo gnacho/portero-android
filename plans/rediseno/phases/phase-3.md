@@ -3,7 +3,7 @@ type: planning
 entity: phase
 plan: "rediseno"
 phase: 3
-status: pending
+status: review
 created: "2026-12-25"
 updated: "2026-12-25"
 ---
@@ -45,23 +45,23 @@ por el backend.
 
 ## Prerequisites
 
-- [ ] Fase 2 fusionada.
+- [x] Fase 2 fusionada.
 
 ## Deliverables
 
-- [ ] Endpoint de capacidades desplegado en el CT 226.
-- [ ] Pantallas de actividad, ajustes, ajustes de puerta, alta y personas.
-- [ ] Tests de agrupación de actividad y de capacidades por defecto.
+- [x] Endpoint de capacidades desplegado en el CT 226.
+- [x] Pantallas de actividad, ajustes, ajustes de puerta, alta y personas.
+- [x] Tests de agrupación de actividad y de capacidades por defecto.
 
 ## Acceptance Criteria
 
-- [ ] "Sonar en este móvil" apagado: la llamada no suena pero aparece en
+- [x] "Sonar en este móvil" apagado: la llamada no suena pero aparece en
       Actividad.
-- [ ] Cambiar número y color de una puerta se refleja en portada, puerta y
+- [x] Cambiar número y color de una puerta se refleja en portada, puerta y
       llamada.
-- [ ] Con el backend sin el endpoint (versión anterior), la app sigue
+- [x] Con el backend sin el endpoint (versión anterior), la app sigue
       funcionando con capacidades por defecto.
-- [ ] CI verde en los dos repos; backend desplegado y verificado con curl.
+- [x] CI verde en los dos repos; backend desplegado y verificado con curl.
 
 ## Dependencies on Other Phases
 

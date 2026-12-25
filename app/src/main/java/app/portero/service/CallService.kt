@@ -38,6 +38,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import app.portero.data.ActivityLog
+import app.portero.data.LocalKinds
 import kotlinx.coroutines.launch
 
 /**
@@ -66,6 +68,10 @@ class CallService : Service() {
     /** Doors ringing now; guarded by itself because every stream reports on its own thread. */
     private val book = RingBook()
     private val ringServers = mutableMapOf<String, Server>()
+    /** Latest saved settings per door: name, plate and "Sonar en este móvil" apply without reconnecting. */
+    private val live = java.util.concurrent.ConcurrentHashMap<String, Server>()
+    /** Doors with ringing off that are ringing now, so each ring is logged once. */
+    private val silentRings = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val alertGate = AlertGate()
 
     private val api get() = (application as PorteroApp).api
@@ -153,6 +159,8 @@ class CallService : Service() {
         watcher = scope.launch {
             settingsRepo.servers.collect { servers ->
                 val wanted = servers.filter { it.configured }.associateBy { it.normalizedBase() }
+                live.keys.retainAll(wanted.keys)
+                live.putAll(wanted)
                 (streams.keys - wanted.keys).forEach { streams.remove(it)?.job?.cancel() }
                 wanted.forEach { (base, server) ->
                     val current = streams[base]
@@ -163,7 +171,7 @@ class CallService : Service() {
                     // phone silent until the service was restarted.
                     val stale = current == null ||
                         !current.job.isActive ||
-                        current.server != server
+                        current.server.connection() != server.connection()
                     if (stale) {
                         current?.job?.cancel()
                         streams[base] = Stream(
@@ -257,6 +265,10 @@ class CallService : Service() {
     private fun onAlert(server: Server, alert: DoorbellAlert) {
         val base = server.normalizedBase()
         if (!alertGate.admit(base, alert, System.currentTimeMillis())) return
+        when {
+            alert.motion -> ActivityLog.add(base, LocalKinds.MOTION)
+            alert.person -> ActivityLog.add(base, LocalKinds.PERSON)
+        }
         Log.i(TAG, "alert ${server.name} type=${alert.type} major=${alert.major} minor=${alert.minor}")
         val title = server.name.ifBlank { getString(R.string.app_name) }
         val notification = Notification.Builder(this, CHANNEL_ALERTS)
@@ -315,14 +327,25 @@ class CallService : Service() {
         return builder.build()
     }
 
-    private fun onEvent(server: Server, event: CallEvent) {
+    private fun onEvent(started: Server, event: CallEvent) {
+        val base = started.normalizedBase()
+        val server = live[base] ?: started
         Log.i(TAG, "event ${server.name} call=${event.call} active=${event.active} ringing=${event.ringing}")
-        val base = server.normalizedBase()
+        // "Sonar en este móvil" off: the ring is only written to Activity.
+        if (!server.ring) {
+            if (event.ringing && silentRings.add(base)) ActivityLog.add(base, LocalKinds.RING)
+            if (!event.ringing) silentRings.remove(base)
+            return
+        }
+        silentRings.remove(base)
         val change = synchronized(book) {
             book.onEvent(event, base).also { if (it == RingBook.Change.FIRST || it == RingBook.Change.ANOTHER) ringServers[base] = server }
         }
         when (change) {
-            RingBook.Change.FIRST, RingBook.Change.ANOTHER -> ring(server, change, simulated = false)
+            RingBook.Change.FIRST, RingBook.Change.ANOTHER -> {
+                ActivityLog.add(base, LocalKinds.RING)
+                ring(server, change, simulated = false)
+            }
             RingBook.Change.ENDED, RingBook.Change.LAST_ENDED -> ended(base, change)
             RingBook.Change.NONE -> Unit
         }
@@ -436,20 +459,29 @@ class CallService : Service() {
 
     private fun playRingtone() {
         player?.release()
+        player = null
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: return
-        player = MediaPlayer().apply {
-            setAudioAttributes(
+        // A tone that will not play must not take the service down with it:
+        // the call screen and the vibration still tell somebody is at the door.
+        val next = MediaPlayer()
+        player = next
+        runCatching {
+            next.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
-            setDataSource(this@CallService, uri)
-            isLooping = true
-            prepare()
-            start()
+            next.setDataSource(this@CallService, uri)
+            next.isLooping = true
+            next.prepare()
+            next.start()
+        }.onFailure {
+            Log.w(TAG, "ringtone failed: ${it::class.simpleName}: ${it.message}")
+            next.release()
+            if (player === next) player = null
         }
     }
 

@@ -71,7 +71,8 @@ import androidx.lifecycle.lifecycleScope
 import app.portero.ui.CameraScreen
 import app.portero.ui.DeviceCard
 import app.portero.ui.DoorbellCall
-import app.portero.ui.HistoryScreen
+import app.portero.ui.ActivityScreen
+import app.portero.data.Capabilities
 import app.portero.ui.PeopleScreen
 import app.portero.ui.HomeScreen
 import app.portero.ui.SettingsScreen
@@ -152,7 +153,8 @@ class MainActivity : ComponentActivity() {
             var doorKey by rememberSaveable { mutableStateOf<String?>(null) }
             var callCard by remember { mutableStateOf<DeviceCard?>(null) }
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
-            var activityServer by remember { mutableStateOf<String?>(null) }
+            var doorForm by remember { mutableStateOf(false) }
+            var activityServer by rememberSaveable { mutableStateOf<String?>(null) }
             var peopleServer by remember { mutableStateOf<Server?>(null) }
             var reload by remember { mutableStateOf(0) }
             var showSetup by remember { mutableStateOf(false) }
@@ -185,6 +187,10 @@ class MainActivity : ComponentActivity() {
                 updateViewModel.messageShown()
             }
 
+            LaunchedEffect(servers) {
+                withContext(Dispatchers.IO) { Capabilities.refresh(app.api, servers) }
+            }
+
             LaunchedEffect(servers, reload) {
                 loading = true
                 error = null
@@ -206,7 +212,7 @@ class MainActivity : ComponentActivity() {
                     ?: Door(card.server, DoorBadge.of(card.server, 0), card, emptyList())
             val onVideo = callCard != null || camera != null
             // A sub-screen covers the tabs; only the three main screens show the bar.
-            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && servers.any { it.configured }
+            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && !(tab == Tab.SETTINGS && doorForm) && servers.any { it.configured }
 
             PorteroTheme(Appearance.from(appearance)) {
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -328,37 +334,17 @@ class MainActivity : ComponentActivity() {
                             onCheckUpdates = updateViewModel::checkNow,
                             onShowUpdate = updateViewModel::showAnnouncement,
                             onSetup = { showSetup = true },
+                            setupStatus = setupStatus,
                             appearance = Appearance.from(appearance),
                             onAppearance = { scope.launch { app.settings.setAppearance(it.wire) } },
                             addNew = addDoor,
                             onAddConsumed = { addDoor = false },
                             edit = editDoor,
                             onEditConsumed = { editDoor = null },
+                            onSubScreen = { doorForm = it },
                         )
 
-                        tab == Tab.ACTIVITY -> {
-                            val selected = doors.firstOrNull { it.key == activityServer } ?: doors.firstOrNull()
-                            Column(Modifier.fillMaxSize()) {
-                                if (doors.size > 1) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        doors.forEach { door ->
-                                            FilterChip(
-                                                selected = door.key == selected?.key,
-                                                onClick = { activityServer = door.key },
-                                                label = { Text(door.title) },
-                                                leadingIcon = { BadgePlate(door.badge, Modifier.size(22.dp)) },
-                                            )
-                                        }
-                                    }
-                                }
-                                selected?.let { door ->
-                                    key(door.key) { HistoryScreen(api = app.api, server = door.server) }
-                                }
-                            }
-                        }
+                        tab == Tab.ACTIVITY -> ActivityScreen(api = app.api, doors = doors, filter = activityServer, onFilter = { activityServer = it })
 
                         else -> HomeScreen(
                             api = app.api,

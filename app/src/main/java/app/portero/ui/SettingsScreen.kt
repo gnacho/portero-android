@@ -66,6 +66,14 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.portero.R
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.font.FontWeight
+import app.portero.data.SetupStatus
 
 @Composable
 fun SettingsScreen(
@@ -76,14 +84,20 @@ fun SettingsScreen(
     onCheckUpdates: () -> Unit,
     onShowUpdate: () -> Unit,
     onSetup: () -> Unit,
+    setupStatus: SetupStatus? = null,
     appearance: Appearance = Appearance.SYSTEM,
     onAppearance: (Appearance) -> Unit = {},
     addNew: Boolean = false,
     onAddConsumed: () -> Unit = {},
     edit: Server? = null,
     onEditConsumed: () -> Unit = {},
+    onSubScreen: (Boolean) -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<Server?>(null) }
+    // The door form is a sub-screen: the tab bar hides, as on the door screen.
+    val inForm = editing != null
+    LaunchedEffect(inForm) { onSubScreen(inForm) }
+    DisposableEffect(Unit) { onDispose { onSubScreen(false) } }
     // The "+" on the doors screen lands here straight in the add form.
     LaunchedEffect(addNew) {
         if (addNew) {
@@ -99,11 +113,15 @@ fun SettingsScreen(
         }
     }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
-    if (editing != null) {
-        ServerEditor(
-            initial = editing!!,
+    editing?.let { door ->
+        val index = servers.indexOfFirst { it.normalizedBase() == door.normalizedBase() }
+        BackHandler { editing = null }
+        DoorSettingsScreen(
+            initial = door,
+            index = if (index >= 0) index else servers.size,
+            isNew = index < 0 || !door.configured,
+            takenColors = servers.mapIndexedNotNull { i, it -> if (i == index) null else DoorBadge.of(it, i).colorIndex }.toSet(),
             onCancel = { editing = null },
             onSaved = {
                 editing = null
@@ -113,206 +131,125 @@ fun SettingsScreen(
         return
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = MaterialTheme.colorScheme.onBackground)
-                }
-            }
-            Text(
-                stringResource(R.string.nav_settings),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { editing = Server() }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.settings_add), tint = MaterialTheme.colorScheme.onBackground)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.settings_hint),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(
-            Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            itemsIndexed(servers, key = { _, it -> it.baseUrl }) { index, server ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable { editing = server }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BadgePlate(DoorBadge.of(server, index))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(server.name.ifBlank { server.baseUrl }, color = MaterialTheme.colorScheme.onSurface)
-                        Text(server.baseUrl, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    IconButton(onClick = {
-                        val app = context.applicationContext as PorteroApp
-                        scope.launch {
-                            app.settings.remove(server.baseUrl)
-                            onChanged()
-                        }
-                    }) {
-                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_delete), tint = MaterialTheme.colorScheme.error)
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = MaterialTheme.colorScheme.onBackground)
                     }
                 }
-            }
-            if (servers.isEmpty()) {
-                item { Text(stringResource(R.string.settings_none_yet), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text(
+                    stringResource(R.string.nav_settings),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = if (onBack == null) 4.dp else 0.dp, top = 8.dp, bottom = 4.dp),
+                )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        AppearanceRow(appearance, onAppearance)
-        SetupRow(onOpen = onSetup)
-        QuietNotificationRow(onOpen = {
-            context.startActivity(
-                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, CallService.CHANNEL_SERVICE),
-            )
-        })
-        UpdateRow(
-            state = updateState,
-            onCheck = onCheckUpdates,
-            onShowUpdate = onShowUpdate,
-        )
+        item { SetupBlock(setupStatus, onSetup) }
+
+        item { SectionTitle(stringResource(R.string.settings_my_doors)) }
+        item {
+            SectionCard {
+                servers.forEachIndexed { index, server ->
+                    OptionRow(
+                        icon = null,
+                        title = server.name.ifBlank { server.baseUrl },
+                        hint = listOfNotNull(
+                            server.baseUrl.substringAfter("://").trimEnd('/'),
+                            stringResource(R.string.settings_ring_here_off_short).takeIf { !server.ring },
+                        ).joinToString(" · "),
+                        onClick = { editing = server },
+                        leading = { BadgePlate(DoorBadge.of(server, index)) },
+                    )
+                    SectionDivider()
+                }
+                OptionRow(
+                    icon = Icons.Filled.Add,
+                    title = stringResource(R.string.settings_add_door),
+                    hint = stringResource(R.string.settings_add_door_hint),
+                    onClick = { editing = Server() },
+                    titleColor = MaterialTheme.colorScheme.primary,
+                    trailing = {},
+                )
+            }
+        }
+
+        item { SectionTitle(stringResource(R.string.appearance_title)) }
+        item { SectionCard { AppearanceRow(appearance, onAppearance) } }
+
+        item { SectionTitle(stringResource(R.string.settings_app_section)) }
+        item {
+            SectionCard {
+                OptionRow(
+                    icon = Icons.Filled.NotificationsOff,
+                    title = stringResource(R.string.quiet_title),
+                    hint = stringResource(R.string.quiet_hint),
+                    onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, CallService.CHANNEL_SERVICE),
+                        )
+                    },
+                )
+                SectionDivider()
+                UpdateRow(state = updateState, onCheck = onCheckUpdates, onShowUpdate = onShowUpdate)
+            }
+        }
     }
 }
 
+/**
+ * "Este móvil podría no sonar" with what is missing and a button to fix it, or
+ * a quiet row to check again when everything is in place.
+ */
 @Composable
-private fun ServerEditor(
-    initial: Server,
-    onCancel: () -> Unit,
-    onSaved: () -> Unit,
-) {
-    var name by remember { mutableStateOf(initial.name) }
-    var url by remember { mutableStateOf(initial.baseUrl) }
-    var token by remember { mutableStateOf(initial.token) }
-    var adminToken by remember { mutableStateOf(initial.adminToken) }
-    // Held as data, not as a finished sentence: resolving the text here would
-    // not survive a configuration change, and lint rightly rejects it.
-    var probeCount by remember { mutableStateOf<Int?>(null) }
-    var probeError by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-
-    Column(Modifier.fillMaxSize().padding(24.dp)) {
-        Text(stringResource(R.string.settings_server), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text(stringResource(R.string.settings_name)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text(stringResource(R.string.settings_url)) },
-            placeholder = { Text("https://portero.example.com") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-        TokenField(
-            value = token,
-            onValueChange = { token = it },
-            label = stringResource(R.string.settings_token),
-        )
-        Spacer(Modifier.height(10.dp))
-        TokenField(
-            value = adminToken,
-            onValueChange = { adminToken = it },
-            label = stringResource(R.string.settings_admin_token),
-            help = stringResource(R.string.settings_admin_token_help),
-        )
-        if (initial.configured) {
-            val chooserTitle = stringResource(R.string.share_server)
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = {
-                val send = Intent(Intent.ACTION_SEND)
-                    .setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, ShareLink.build(initial))
-                context.startActivity(Intent.createChooser(send, chooserTitle))
-            }) { Text(stringResource(R.string.share_server)) }
-            Text(stringResource(R.string.share_server_help), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            enabled = !busy,
-            onClick = {
-                busy = true
-                probeCount = null
-                probeError = null
-                scope.launch {
-                    val app = context.applicationContext as PorteroApp
-                    // copy() keeps what this form does not edit, such as the plate.
-                    val server = initial.copy(name = name.trim(), baseUrl = url.trim(), token = token.trim(), adminToken = adminToken.trim())
-                    // The outcome drives the save, not the text: matching on
-                    // "Conectado" broke the moment the wording changed.
-                    val probe = runCatching {
-                        withContext(Dispatchers.IO) { app.api.devices(server) }
-                    }
-                    probe.fold(
-                        onSuccess = { probeCount = it.size },
-                        onFailure = { probeError = it.message ?: "" },
-                    )
-                    if (probe.isSuccess) {
-                        app.settings.upsert(server)
-                        onSaved()
-                    }
-                    busy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
+private fun SetupBlock(status: SetupStatus?, onSetup: () -> Unit) {
+    if (status != null && !status.ready) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .padding(16.dp),
         ) {
-            Text(stringResource(if (busy) R.string.settings_checking else R.string.settings_save))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.settings_may_not_ring), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        pluralStringResource(R.plurals.settings_missing, status.blocking.size, status.blocking.size),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Button(onClick = onSetup) { Text(stringResource(R.string.settings_fix)) }
+            }
         }
-        probeCount?.let {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.settings_connected, it),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
+    } else {
+        Spacer(Modifier.height(12.dp))
+        SectionCard {
+            OptionRow(
+                icon = Icons.Filled.NotificationsActive,
+                title = stringResource(R.string.setup_open),
+                hint = if (status != null) stringResource(R.string.settings_ready_to_ring) else null,
+                onClick = onSetup,
             )
-        }
-        probeError?.let {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.settings_error, it),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.settings_cancel))
         }
     }
 }
 
 /** A token opens the door, so it stays hidden until somebody asks to see it. */
 @Composable
-private fun TokenField(
+internal fun TokenField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -349,26 +286,6 @@ private fun TokenField(
  * "Check for updates": asks GitHub when nothing is known, and reopens the announcement when a
  * newer release was already found.
  */
-/** Opens the checklist of everything the phone needs to ring. */
-@Composable
-private fun SetupRow(onOpen: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-    ) {
-        Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.padding(horizontal = 6.dp))
-        Text(
-            stringResource(R.string.setup_open),
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
 
 @Composable
 private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: () -> Unit) {
@@ -386,18 +303,18 @@ private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: (
             .clickable(enabled = !state.checking) {
                 if (release != null) onShowUpdate() else onCheck()
             }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Icon(
             Icons.Filled.FileDownload,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.padding(horizontal = 6.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 stringResource(R.string.update_check),
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
             )
             if (subtitle != null) {
@@ -413,13 +330,7 @@ private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: (
 
 @Composable
 private fun AppearanceRow(current: Appearance, onPick: (Appearance) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(
-            stringResource(R.string.appearance_title),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Spacer(Modifier.height(6.dp))
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             val options = listOf(
                 Appearance.SYSTEM to R.string.appearance_system,
@@ -437,21 +348,3 @@ private fun AppearanceRow(current: Appearance, onPick: (Appearance) -> Unit) {
     }
 }
 
-/** Opens the system setting of the quiet listening channel, to hide it entirely. */
-@Composable
-private fun QuietNotificationRow(onOpen: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-    ) {
-        Icon(Icons.Filled.NotificationsOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.padding(horizontal = 6.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.quiet_title), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.quiet_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}

@@ -28,6 +28,7 @@ class PorteroApp : Application() {
         super.onCreate()
         api = PorteroApi()
         settings = SettingsRepository(this)
+        app.portero.data.ActivityLog.init(this)
         val http = updateHttpClient()
         updateRepository = GitHubUpdateRepository(
             fetchReleases = {

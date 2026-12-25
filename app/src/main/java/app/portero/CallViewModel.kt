@@ -131,6 +131,7 @@ class CallViewModel(
     fun answer() {
         if (_state.value.busy) return
         val listening = _state.value.microphone || startTalk()
+        app.portero.data.ActivityLog.markAnswered(server.normalizedBase())
         action(
             CallAction.ANSWER,
             // A microphone that will not open is worth saying, but it is not a

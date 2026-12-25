@@ -134,6 +134,23 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
         }
     }
 
+    /**
+     * What the door can do. Asked with the admin token when there is one, so
+     * the answer includes cards. A backend from before the endpoint answers 404
+     * and gets the defaults it always had.
+     */
+    suspend fun capabilities(server: Server): DoorCapabilities {
+        val request = Request.Builder()
+            .url(server.capabilitiesUrl())
+            .header("Authorization", "Bearer ${server.adminToken.ifBlank { server.token }}")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 404) return DoorCapabilities.defaults(server)
+            if (!response.isSuccessful) throw HttpStatusException.from(response)
+            return json.decodeFromString<DoorCapabilities>(response.body.string())
+        }
+    }
+
     suspend fun state(server: Server): CallEvent {
         val request = Request.Builder()
             .url(server.stateUrl())
