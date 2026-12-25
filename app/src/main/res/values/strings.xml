@@ -8,6 +8,8 @@
     <string name="call_answer">Contestar</string>
     <string name="call_reject">Rechazar</string>
     <string name="service_listening">Escuchando los videoporteros</string>
+    <string name="background_title">Permitir que siga en segundo plano</string>
+    <string name="background_hint">Este móvil puede cerrar portero aunque tenga la batería sin restricciones, y entonces el timbre no suena. Pulsa aquí, busca portero, desactiva la gestión automática y deja activados el inicio automático, el inicio secundario y la ejecución en segundo plano.</string>
 
     <!-- Call states, shown instead of the raw ISAPI value -->
     <string name="state_ringing">Llamando a la puerta</string>
