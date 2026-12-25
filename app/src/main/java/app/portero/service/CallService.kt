@@ -459,20 +459,29 @@ class CallService : Service() {
 
     private fun playRingtone() {
         player?.release()
+        player = null
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: return
-        player = MediaPlayer().apply {
-            setAudioAttributes(
+        // A tone that will not play must not take the service down with it:
+        // the call screen and the vibration still tell somebody is at the door.
+        val next = MediaPlayer()
+        player = next
+        runCatching {
+            next.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build(),
             )
-            setDataSource(this@CallService, uri)
-            isLooping = true
-            prepare()
-            start()
+            next.setDataSource(this@CallService, uri)
+            next.isLooping = true
+            next.prepare()
+            next.start()
+        }.onFailure {
+            Log.w(TAG, "ringtone failed: ${it::class.simpleName}: ${it.message}")
+            next.release()
+            if (player === next) player = null
         }
     }
 

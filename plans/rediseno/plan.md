@@ -124,7 +124,7 @@ cada una mostrando solo lo que puede hacer.
 |-------|-------|--------------|--------------|--------|--------|
 | 1 | Tema y portada de puertas | Sistema visual nuevo, puertas con chapa, barra inferior, deslizar para abrir | Base que usan todas las demás pantallas; se publica sola | [Fase 1](phases/phase-1.md) (#47) | pending |
 | 2 | Puerta y llamada | Pantalla de puerta y llamadas rediseñadas | Toca el camino crítico de la llamada; conviene probarlo aislado | [Fase 2](phases/phase-2.md) (#48) | pending |
-| 3 | Actividad, ajustes y alta de puerta | Actividad común, ajustes por puerta, añadir puerta con capacidades | Necesita el endpoint de capacidades del backend | [Fase 3](phases/phase-3.md) (#49, backend gnacho/portero#85) | pending |
+| 3 | Actividad, ajustes y alta de puerta | Actividad común, ajustes por puerta, añadir puerta con capacidades | Necesita el endpoint de capacidades del backend | [Fase 3](phases/phase-3.md) (#49, backend gnacho/portero#85) | review |
 | 4 | Puerta Fermax Wi-Box | Segundo tipo de puerta vía backend | Depende de las capacidades y de investigar wibox-daemon | [Fase 4](phases/phase-4.md) (#50, backend gnacho/portero#86) | pending |
 
 ## Risks & Open Questions

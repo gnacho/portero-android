@@ -82,6 +82,7 @@ fun DoorSettingsScreen(
     initial: Server,
     index: Int,
     isNew: Boolean,
+    takenColors: Set<Int> = emptySet(),
     onCancel: () -> Unit,
     onSaved: () -> Unit,
 ) {
@@ -94,7 +95,12 @@ fun DoorSettingsScreen(
     var token by remember { mutableStateOf(initial.token) }
     var adminToken by remember { mutableStateOf(initial.adminToken) }
     var badge by remember { mutableStateOf(initial.badge) }
-    var color by remember { mutableIntStateOf(initial.color) }
+    // A new door starts on the first colour no other door wears.
+    var color by remember {
+        mutableIntStateOf(
+            if (isNew && initial.color < 0) DoorBadge.PALETTE.indices.firstOrNull { it !in takenColors } ?: -1 else initial.color,
+        )
+    }
     var ring by remember { mutableStateOf(initial.ring) }
     var found by remember { mutableStateOf<Found?>(null) }
     var caps by remember { mutableStateOf(if (isNew) null else Capabilities.of(initial)) }
@@ -370,7 +376,7 @@ fun DoorSettingsScreen(
                         app.settings.remove(initial.baseUrl)
                         onSaved()
                     }
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.settings_remove), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )

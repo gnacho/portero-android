@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.portero.R
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Warning
@@ -90,8 +91,13 @@ fun SettingsScreen(
     onAddConsumed: () -> Unit = {},
     edit: Server? = null,
     onEditConsumed: () -> Unit = {},
+    onSubScreen: (Boolean) -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<Server?>(null) }
+    // The door form is a sub-screen: the tab bar hides, as on the door screen.
+    val inForm = editing != null
+    LaunchedEffect(inForm) { onSubScreen(inForm) }
+    DisposableEffect(Unit) { onDispose { onSubScreen(false) } }
     // The "+" on the doors screen lands here straight in the add form.
     LaunchedEffect(addNew) {
         if (addNew) {
@@ -115,6 +121,7 @@ fun SettingsScreen(
             initial = door,
             index = if (index >= 0) index else servers.size,
             isNew = index < 0 || !door.configured,
+            takenColors = servers.mapIndexedNotNull { i, it -> if (i == index) null else DoorBadge.of(it, i).colorIndex }.toSet(),
             onCancel = { editing = null },
             onSaved = {
                 editing = null

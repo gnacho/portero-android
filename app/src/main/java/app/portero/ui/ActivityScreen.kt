@@ -59,7 +59,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.util.Locale
 
 private class StationLog(val items: List<ActivityItem>, val failed: List<String>)
 
@@ -162,7 +162,8 @@ private fun DayHeader(day: LocalDate) {
     val text = when (day) {
         today -> stringResource(R.string.activity_today)
         today.minusDays(1) -> stringResource(R.string.activity_yesterday)
-        else -> day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+        // The app speaks Spanish only, so the date does too, whatever the phone says.
+        else -> day.format(if (day.year == today.year) dayFormat else dayYearFormat)
             .replaceFirstChar { it.uppercase() }
     }
     Text(
@@ -196,6 +197,9 @@ private fun ActivityKind.title(owner: String): String = when (this) {
 }
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
+private val spanish = Locale.forLanguageTag("es-ES")
+private val dayFormat = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", spanish)
+private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM 'de' yyyy", spanish)
 
 @Composable
 internal fun ActivityRow(entry: ActivityItem, door: Door?, showDoor: Boolean) {

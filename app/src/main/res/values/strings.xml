@@ -202,6 +202,7 @@
     <string name="settings_cards_need_admin">Las personas y tarjetas necesitan el token de administrador.</string>
     <string name="settings_check">Comprobar</string>
     <string name="settings_save_door">Guardar puerta</string>
+    <string name="settings_remove">Quitar</string>
     <string name="settings_remove_door">Quitar esta puerta</string>
     <string name="settings_remove_confirm">¿Quitar %1$s de este móvil? El portero no cambia.</string>
     <string name="type_hikvision">Hikvision</string>

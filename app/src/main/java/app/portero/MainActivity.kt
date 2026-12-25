@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
             var doorKey by rememberSaveable { mutableStateOf<String?>(null) }
             var callCard by remember { mutableStateOf<DeviceCard?>(null) }
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
+            var doorForm by remember { mutableStateOf(false) }
             var activityServer by rememberSaveable { mutableStateOf<String?>(null) }
             var peopleServer by remember { mutableStateOf<Server?>(null) }
             var reload by remember { mutableStateOf(0) }
@@ -211,7 +212,7 @@ class MainActivity : ComponentActivity() {
                     ?: Door(card.server, DoorBadge.of(card.server, 0), card, emptyList())
             val onVideo = callCard != null || camera != null
             // A sub-screen covers the tabs; only the three main screens show the bar.
-            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && servers.any { it.configured }
+            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && !(tab == Tab.SETTINGS && doorForm) && servers.any { it.configured }
 
             PorteroTheme(Appearance.from(appearance)) {
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -340,6 +341,7 @@ class MainActivity : ComponentActivity() {
                             onAddConsumed = { addDoor = false },
                             edit = editDoor,
                             onEditConsumed = { editDoor = null },
+                            onSubScreen = { doorForm = it },
                         )
 
                         tab == Tab.ACTIVITY -> ActivityScreen(api = app.api, doors = doors, filter = activityServer, onFilter = { activityServer = it })
