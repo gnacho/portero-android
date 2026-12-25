@@ -47,7 +47,7 @@ private sealed interface HistoryUi {
 fun HistoryScreen(
     api: PorteroApi,
     server: Server,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     var reload by remember { mutableIntStateOf(0) }
     val state by produceState<HistoryUi>(HistoryUi.Loading, server, reload) {
@@ -60,31 +60,33 @@ fun HistoryScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B0F14))) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = Color.White,
-                )
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(start = if (onBack == null) 20.dp else 0.dp)) {
                 Text(
-                    stringResource(R.string.history_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    stringResource(R.string.nav_activity),
+                    style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 if (server.name.isNotBlank()) {
-                    Text(server.name, color = Color(0xFF93A1B3), style = MaterialTheme.typography.bodySmall)
+                    Text(server.name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
             IconButton(onClick = { reload += 1 }) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, tint = Color.White)
+                Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground)
             }
         }
 
@@ -95,7 +97,7 @@ fun HistoryScreen(
 
             HistoryUi.Error -> Text(
                 stringResource(R.string.history_error),
-                color = Color(0xFFFFB4A8),
+                color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(16.dp),
             )
 
@@ -103,7 +105,7 @@ fun HistoryScreen(
                 if (ui.history.events.isEmpty()) {
                     Text(
                         stringResource(R.string.history_empty),
-                        color = Color(0xFF93A1B3),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
                     )
                 } else {
@@ -115,16 +117,16 @@ fun HistoryScreen(
                         item {
                             Text(
                                 stringResource(R.string.history_total, ui.history.total),
-                                color = Color(0xFF93A1B3),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         items(ui.history.events) { event ->
                             Column {
-                                Text(event.title, color = Color.White, fontWeight = FontWeight.Medium)
+                                Text(event.title, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)
                                 Text(
                                     listOf(event.time, event.detail).filter { it.isNotBlank() }.joinToString(" · "),
-                                    color = Color(0xFF93A1B3),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }

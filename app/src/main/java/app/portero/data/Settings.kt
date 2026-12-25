@@ -22,6 +22,10 @@ data class Server(
     val token: String = "",
     /** Optional backend ADMIN_TOKENS entry: manages people, cards and motion. */
     val adminToken: String = "",
+    /** Plate label; blank means "use the position" (see [DoorBadge.of]). */
+    val badge: String = "",
+    /** Index into [DoorBadge.PALETTE]; -1 means "pick by position". */
+    val color: Int = -1,
 ) {
     val configured: Boolean get() = baseUrl.isNotBlank() && token.isNotBlank()
 
@@ -135,7 +139,15 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { it[vendorConfirmedKey] = confirmed }
     }
 
+    /** Theme choice: "system" (default), "light" or "dark". */
+    val appearance: Flow<String> = context.settingsStore.data.map { it[appearanceKey] ?: "system" }
+
+    suspend fun setAppearance(wire: String) {
+        context.settingsStore.edit { it[appearanceKey] = wire }
+    }
+
     private companion object {
+        val appearanceKey = stringPreferencesKey("appearance")
         val setupSeenKey = intPreferencesKey("setup_seen_version")
         val vendorConfirmedKey = booleanPreferencesKey("vendor_autostart_confirmed")
     }

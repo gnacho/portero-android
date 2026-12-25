@@ -31,12 +31,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.portero.R
+import app.portero.ui.theme.Tone
 import app.portero.data.SetupItem
 import app.portero.data.SetupStatus
 
-private val Ok = Color(0xFF5BC68A)
-private val Missing = Color(0xFFE0A84F)
-private val Muted = Color(0xFF93A1B3)
+private val Ok: Color @Composable get() = Tone.ok
+private val Missing: Color @Composable get() = Tone.warning
+private val Muted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
 /**
  * "Make sure the doorbell rings": every setting the phone needs, its live
@@ -53,12 +54,12 @@ fun SetupScreen(
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onDone) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
+                Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = MaterialTheme.colorScheme.onBackground)
             }
             Text(
                 stringResource(R.string.setup_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -84,7 +85,7 @@ fun SetupScreen(
 private fun SetupRow(item: SetupItem, ok: Boolean, onFix: () -> Unit, onVendorConfirmed: (Boolean) -> Unit) {
     val optional = item == SetupItem.MICROPHONE
     Row(
-        Modifier.fillMaxWidth().background(Color(0xFF141A22)).padding(12.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
@@ -102,7 +103,7 @@ private fun SetupRow(item: SetupItem, ok: Boolean, onFix: () -> Unit, onVendorCo
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(titleOf(item)), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(titleOf(item)), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(hintOf(item)), color = Muted, style = MaterialTheme.typography.bodySmall)
             if (!ok || item == SetupItem.VENDOR_AUTOSTART) {
                 Spacer(Modifier.height(8.dp))
