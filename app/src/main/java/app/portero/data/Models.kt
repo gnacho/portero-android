@@ -19,6 +19,9 @@ data class CallerInfo(
  * Access controller mode and door contact from `/api/state`. `lock` is the
  * relay (0 locked, 1 open), `status` the mode (2 always open, 4 controlled)
  * and `magnet` the door contact (0 closed, 1 open).
+ *
+ * [isOpen] ignores `magnet`: with no contact wired to the input, the usual
+ * case, the doorbell reports the door open all the time.
  */
 @Serializable
 data class DoorStatus(
@@ -28,7 +31,7 @@ data class DoorStatus(
     val net: String = "",
 ) {
     val alwaysOpen: Boolean get() = status == 2
-    val isOpen: Boolean get() = magnet == 1 || lock == 1
+    val isOpen: Boolean get() = lock == 1
 }
 
 @Serializable

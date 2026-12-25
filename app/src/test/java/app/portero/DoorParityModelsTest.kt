@@ -24,7 +24,8 @@ class DoorParityModelsTest {
         val event = json.decodeFromString<CallEvent>(raw)
         assertEquals(4, event.door?.status)
         assertEquals(1, event.door?.magnet)
-        assertTrue(event.door?.isOpen == true)
+        // No contact wired: the input reads open while the door is closed.
+        assertFalse(event.door?.isOpen == true)
         assertFalse(event.door?.alwaysOpen == true)
         assertEquals(1, event.caller?.buildingNo)
         assertEquals("idle", event.caller?.status)
@@ -36,8 +37,8 @@ class DoorParityModelsTest {
         assertTrue(always.alwaysOpen)
         assertFalse(always.isOpen)
         assertEquals("Puerta abierta (fija)", doorLabel(always))
-        assertEquals("Puerta abierta", doorLabel(DoorStatus(lock = 0, status = 4, magnet = 1)))
-        assertEquals("Puerta cerrada", doorLabel(DoorStatus(lock = 0, status = 4, magnet = 0)))
+        assertEquals("Puerta abierta", doorLabel(DoorStatus(lock = 1, status = 4, magnet = 0)))
+        assertEquals("Puerta cerrada", doorLabel(DoorStatus(lock = 0, status = 4, magnet = 1)))
         assertNull(doorLabel(null))
     }
 
