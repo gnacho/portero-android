@@ -212,6 +212,18 @@ data class StationPeople(val users: List<StationPerson> = emptyList())
 @Serializable
 data class MotionConfig(val enabled: Boolean = false, val sensitivity: Int = 2)
 
+/** The station's own volumes, each 0-10: chime and prompts, while talking, microphone. */
+@Serializable
+data class StationAudio(val speaker: Int = 0, val talk: Int = 0, val microphone: Int = 0) {
+    companion object {
+        const val MAX = 10
+    }
+}
+
+/** `GET /api/info`: backend version and, with a station, its model and firmware. */
+@Serializable
+data class ServerInfo(val version: String = "", val type: String = "", val model: String = "", val firmware: String = "")
+
 /** Error body the backend returns: a sentence for people and a stable code. */
 @Serializable
 data class ApiError(val error: String = "", val code: String = "")

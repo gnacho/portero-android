@@ -270,6 +270,8 @@ class CallService : Service() {
             alert.person -> ActivityLog.add(base, LocalKinds.PERSON)
         }
         Log.i(TAG, "alert ${server.name} type=${alert.type} major=${alert.major} minor=${alert.minor}")
+        // Notifications off for this door: Activity still gets it, no notification (#69).
+        if (!(live[base] ?: server).alerts) return
         val title = server.name.ifBlank { getString(R.string.app_name) }
         val notification = Notification.Builder(this, CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
@@ -368,8 +370,11 @@ class CallService : Service() {
         if (!first) return
 
         acquireWakeLock()
-        playRingtone()
-        vibrate()
+        // "Silenciar llamadas": the call screen and notification, no tone or buzz (#69).
+        if (!server.silent) {
+            playRingtone(server.ringVolume)
+            vibrate()
+        }
         armTimeout()
     }
 
@@ -457,7 +462,7 @@ class CallService : Service() {
         }
     }
 
-    private fun playRingtone() {
+    private fun playRingtone(volumePercent: Int = 100) {
         player?.release()
         player = null
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -476,6 +481,9 @@ class CallService : Service() {
             )
             next.setDataSource(this@CallService, uri)
             next.isLooping = true
+            // Relative to the phone's ring volume, which stays the user's to set.
+            val v = volumePercent.coerceIn(0, 100) / 100f
+            next.setVolume(v, v)
             next.prepare()
             next.start()
         }.onFailure {

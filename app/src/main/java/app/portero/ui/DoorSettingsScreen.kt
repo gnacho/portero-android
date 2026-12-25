@@ -1,5 +1,9 @@
 package app.portero.ui
 
+import androidx.compose.material.icons.filled.NotificationsOff
+import app.portero.data.ServerInfo
+import app.portero.data.StationAudio
+import app.portero.BuildConfig
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,6 +106,9 @@ fun DoorSettingsScreen(
         )
     }
     var ring by remember { mutableStateOf(initial.ring) }
+    var ringVolume by remember { mutableFloatStateOf(initial.ringVolume.toFloat()) }
+    var silent by remember { mutableStateOf(initial.silent) }
+    var alerts by remember { mutableStateOf(initial.alerts) }
     var found by remember { mutableStateOf<Found?>(null) }
     var caps by remember { mutableStateOf(if (isNew) null else Capabilities.of(initial)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -116,6 +123,9 @@ fun DoorSettingsScreen(
         badge = badge.trim(),
         color = color,
         ring = ring,
+        ringVolume = ringVolume.roundToInt(),
+        silent = silent,
+        alerts = alerts,
     )
 
     // An existing door asks again, in case the server changed since start.
@@ -254,7 +264,9 @@ fun DoorSettingsScreen(
             LaunchedEffect(canRing) { if (!canRing) ring = false }
             val c = caps
             val motion = !isNew && c != null && c.hasMotion && initial.admin
-            if (canRing || motion) {
+            // Motion and door notifications come from the station's alerts.
+            val canAlert = known?.has(DoorCapabilities.HISTORY) == true || known?.hasMotion == true
+            if (canRing || motion || canAlert) {
                 SectionTitle(stringResource(R.string.settings_phone_section))
                 SectionCard {
                     if (canRing) {
@@ -265,12 +277,50 @@ fun DoorSettingsScreen(
                             onClick = { ring = !ring },
                             trailing = { Switch(checked = ring, onCheckedChange = { ring = it }) },
                         )
+                        if (ring) {
+                            SectionDivider()
+                            OptionRow(
+                                icon = Icons.Filled.NotificationsOff,
+                                title = stringResource(R.string.settings_silent),
+                                hint = stringResource(if (silent) R.string.settings_silent_on else R.string.settings_silent_off),
+                                onClick = { silent = !silent },
+                                trailing = { Switch(checked = silent, onCheckedChange = { silent = it }) },
+                            )
+                            if (!silent) {
+                                SectionDivider()
+                                VolumeRow(
+                                    title = stringResource(R.string.settings_ring_volume),
+                                    label = stringResource(R.string.settings_percent, ringVolume.roundToInt()),
+                                    value = ringVolume,
+                                    range = 0f..100f,
+                                    steps = 9,
+                                    enabled = true,
+                                    onChange = { ringVolume = it },
+                                    onDone = {},
+                                )
+                            }
+                        }
+                    }
+                    if (canAlert) {
+                        if (canRing) SectionDivider()
+                        OptionRow(
+                            icon = Icons.Filled.Notifications,
+                            title = stringResource(R.string.settings_alerts),
+                            hint = stringResource(if (alerts) R.string.settings_alerts_on else R.string.settings_alerts_off),
+                            onClick = { alerts = !alerts },
+                            trailing = { Switch(checked = alerts, onCheckedChange = { alerts = it }) },
+                        )
                     }
                     if (motion) {
-                        if (canRing) SectionDivider()
+                        if (canRing || canAlert) SectionDivider()
                         MotionSection(initial)
                     }
                 }
+            }
+
+            if (!isNew && c != null && c.hasAudio) {
+                SectionTitle(stringResource(R.string.settings_station_section))
+                SectionCard { StationAudioSection(initial) }
             }
 
             (found?.caps ?: caps)?.let { c ->
@@ -304,6 +354,11 @@ fun DoorSettingsScreen(
                         }
                     }
                 }
+            }
+
+            if (!isNew) {
+                SectionTitle(stringResource(R.string.settings_versions))
+                SectionCard { VersionsSection(initial) }
             }
 
             if (!isNew) {
@@ -425,6 +480,116 @@ private fun ServerFields(
         label = stringResource(R.string.settings_admin_token),
         help = stringResource(R.string.settings_admin_token_help),
     )
+}
+
+/** A labelled slider: the label shows the value, [onDone] fires when the finger lifts. */
+@Composable
+private fun VolumeRow(
+    title: String,
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    enabled: Boolean,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        Slider(value = value, onValueChange = onChange, onValueChangeFinished = onDone, valueRange = range, steps = steps, enabled = enabled)
+    }
+}
+
+/**
+ * The station's speaker, talk and microphone volumes. Any token reads them;
+ * only the admin one changes them, applied at once like motion.
+ */
+@Composable
+private fun StationAudioSection(server: Server) {
+    val app = LocalContext.current.applicationContext as PorteroApp
+    val scope = rememberCoroutineScope()
+    var audio by remember { mutableStateOf<StationAudio?>(null) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(server) {
+        runCatching { withContext(Dispatchers.IO) { app.api.audio(server) } }
+            .onSuccess { audio = it }
+            .onFailure { failed = it.message ?: "" }
+    }
+    fun change(next: StationAudio) {
+        busy = true
+        failed = null
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { app.api.setAudio(server, next) } }
+                .onSuccess { audio = it }
+                .onFailure { failed = it.message ?: "" }
+            busy = false
+        }
+    }
+    val current = audio
+    var speaker by remember(current) { mutableFloatStateOf((current?.speaker ?: 0).toFloat()) }
+    var talk by remember(current) { mutableFloatStateOf((current?.talk ?: 0).toFloat()) }
+    var microphone by remember(current) { mutableFloatStateOf((current?.microphone ?: 0).toFloat()) }
+    val editable = current != null && server.admin && !busy
+    val max = StationAudio.MAX.toFloat()
+    Column {
+        if (current != null) {
+            VolumeRow(stringResource(R.string.station_speaker), "${speaker.roundToInt()}", speaker, 0f..max, StationAudio.MAX - 1, editable,
+                { speaker = it }, { if (speaker.roundToInt() != current.speaker) change(current.copy(speaker = speaker.roundToInt())) })
+            SectionDivider()
+            VolumeRow(stringResource(R.string.station_talk), "${talk.roundToInt()}", talk, 0f..max, StationAudio.MAX - 1, editable,
+                { talk = it }, { if (talk.roundToInt() != current.talk) change(current.copy(talk = talk.roundToInt())) })
+            SectionDivider()
+            VolumeRow(stringResource(R.string.station_microphone), "${microphone.roundToInt()}", microphone, 0f..max, StationAudio.MAX - 1, editable,
+                { microphone = it }, { if (microphone.roundToInt() != current.microphone) change(current.copy(microphone = microphone.roundToInt())) })
+        }
+        if (!server.admin) {
+            Text(
+                stringResource(R.string.station_needs_admin),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        failed?.let {
+            Text(
+                stringResource(R.string.people_failed, it),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+/** App, server and station versions: what a bug report needs. */
+@Composable
+private fun VersionsSection(server: Server) {
+    val app = LocalContext.current.applicationContext as PorteroApp
+    var info by remember { mutableStateOf<ServerInfo?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(server) {
+        info = runCatching { withContext(Dispatchers.IO) { app.api.info(server) } }.getOrNull()
+        loaded = true
+    }
+    val unknown = stringResource(if (loaded) R.string.version_unknown else R.string.version_loading)
+    val rows = buildList {
+        add(stringResource(R.string.version_app) to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        add(stringResource(R.string.version_server) to (info?.version?.ifBlank { null } ?: unknown))
+        info?.model?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.version_model) to it) }
+        info?.firmware?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.version_firmware) to it) }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        rows.forEach { (label, value) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(value, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
 }
 
 /** Motion detection on the station: applied at once, it is a setting of the door itself. */
