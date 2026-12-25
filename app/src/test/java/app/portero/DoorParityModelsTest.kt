@@ -45,7 +45,7 @@ class DoorParityModelsTest {
     @Test
     fun `alert decodes and labels`() {
         val raw = """{"type":"AccessControllerEvent","state":"active","time":"2026-12-24T00:10:01+01:00",
-            "major":5,"minor":22,"serial":175400,"device":"temiscira"}"""
+            "major":5,"minor":21,"serial":175400,"device":"temiscira"}"""
         val alert = json.decodeFromString<DoorbellAlert>(raw)
         assertTrue(alert.access)
         assertEquals("Puerta abierta", alert.label)

@@ -26,10 +26,15 @@ data class Server(
     val badge: String = "",
     /** Index into [DoorBadge.PALETTE]; -1 means "pick by position". */
     val color: Int = -1,
+    /** "Sonar en este móvil": off keeps listening and logging, without the call. */
+    val ring: Boolean = true,
 ) {
     val configured: Boolean get() = baseUrl.isNotBlank() && token.isNotBlank()
 
     val admin: Boolean get() = configured && adminToken.isNotBlank()
+
+    /** What a listener depends on; name, plate and ringing can change under it. */
+    fun connection(): Triple<String, String, String> = Triple(normalizedBase(), token, adminToken)
 
     fun usersUrl(): String = normalizedBase() + "/api/users"
 
@@ -48,6 +53,8 @@ data class Server(
     fun devicesUrl(): String = normalizedBase() + "/api/devices"
 
     fun stateUrl(): String = normalizedBase() + "/api/state"
+
+    fun capabilitiesUrl(): String = normalizedBase() + "/api/capabilities"
 
     fun eventsUrl(): String = normalizedBase() + "/api/events"
 
@@ -110,6 +117,16 @@ class SettingsRepository(private val context: Context) {
         } else {
             current + server
         }
+        save(next)
+    }
+
+    /** Save [server] in the place of the one at [oldBase], which may differ when the address changed. */
+    suspend fun replace(oldBase: String, server: Server) {
+        val current = serversSnapshot()
+        val index = current.indexOfFirst { it.normalizedBase() == oldBase.trim().trimEnd('/') }
+        if (index < 0) return upsert(server)
+        val next = current.toMutableList().also { it[index] = server }
+            .filterIndexed { i, it -> i == index || it.normalizedBase() != server.normalizedBase() }
         save(next)
     }
 

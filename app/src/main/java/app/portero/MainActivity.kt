@@ -71,7 +71,8 @@ import androidx.lifecycle.lifecycleScope
 import app.portero.ui.CameraScreen
 import app.portero.ui.DeviceCard
 import app.portero.ui.DoorbellCall
-import app.portero.ui.HistoryScreen
+import app.portero.ui.ActivityScreen
+import app.portero.data.Capabilities
 import app.portero.ui.PeopleScreen
 import app.portero.ui.HomeScreen
 import app.portero.ui.SettingsScreen
@@ -152,7 +153,7 @@ class MainActivity : ComponentActivity() {
             var doorKey by rememberSaveable { mutableStateOf<String?>(null) }
             var callCard by remember { mutableStateOf<DeviceCard?>(null) }
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
-            var activityServer by remember { mutableStateOf<String?>(null) }
+            var activityServer by rememberSaveable { mutableStateOf<String?>(null) }
             var peopleServer by remember { mutableStateOf<Server?>(null) }
             var reload by remember { mutableStateOf(0) }
             var showSetup by remember { mutableStateOf(false) }
@@ -183,6 +184,10 @@ class MainActivity : ComponentActivity() {
                 }
                 Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
                 updateViewModel.messageShown()
+            }
+
+            LaunchedEffect(servers) {
+                withContext(Dispatchers.IO) { Capabilities.refresh(app.api, servers) }
             }
 
             LaunchedEffect(servers, reload) {
@@ -336,29 +341,7 @@ class MainActivity : ComponentActivity() {
                             onEditConsumed = { editDoor = null },
                         )
 
-                        tab == Tab.ACTIVITY -> {
-                            val selected = doors.firstOrNull { it.key == activityServer } ?: doors.firstOrNull()
-                            Column(Modifier.fillMaxSize()) {
-                                if (doors.size > 1) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        doors.forEach { door ->
-                                            FilterChip(
-                                                selected = door.key == selected?.key,
-                                                onClick = { activityServer = door.key },
-                                                label = { Text(door.title) },
-                                                leadingIcon = { BadgePlate(door.badge, Modifier.size(22.dp)) },
-                                            )
-                                        }
-                                    }
-                                }
-                                selected?.let { door ->
-                                    key(door.key) { HistoryScreen(api = app.api, server = door.server) }
-                                }
-                            }
-                        }
+                        tab == Tab.ACTIVITY -> ActivityScreen(api = app.api, doors = doors, filter = activityServer, onFilter = { activityServer = it })
 
                         else -> HomeScreen(
                             api = app.api,

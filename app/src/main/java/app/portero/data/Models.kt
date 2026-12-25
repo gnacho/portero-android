@@ -77,19 +77,21 @@ data class DoorbellAlert(
      */
     val cardRejected: Boolean get() = access && major == 5 && minor in 6..9
 
+    val motion: Boolean get() = type.equals("motiondetection", ignoreCase = true) || type.equals("VMD", ignoreCase = true)
+
+    val person: Boolean get() = type.equals("humanDetection", ignoreCase = true) || type.equals("PeopleDetection", ignoreCase = true)
+
     /** A short line for the call screen: door actions, motion and the rest. */
     val label: String
         get() = when {
-            access && major == 5 && minor == 22 -> "Puerta abierta"
-            access && major == 5 && minor == 25 -> "Puerta cerrada"
+            access && major == 5 && minor == 21 -> "Puerta abierta"
+            access && major == 5 && minor == 22 -> "Puerta cerrada"
             cardRejected -> "Tarjeta rechazada"
             access && major == 5 -> "Evento de puerta ($minor)"
             access && major == 1 -> "Alarma del timbre"
             access && major == 3 -> "Acceso al timbre"
-            type.equals("motiondetection", ignoreCase = true) ||
-                type.equals("VMD", ignoreCase = true) -> "Movimiento detectado"
-            type.equals("humanDetection", ignoreCase = true) ||
-                type.equals("PeopleDetection", ignoreCase = true) -> "Persona detectada"
+            motion -> "Movimiento detectado"
+            person -> "Persona detectada"
             type.equals("videoloss", ignoreCase = true) -> "Vídeo perdido"
             type.isNotBlank() -> type
             else -> "Evento"

@@ -43,8 +43,21 @@
     <!-- Call screen -->
     <string name="call_hangup">Colgar</string>
     <string name="history_empty">Sin eventos en el historial.</string>
-    <string name="history_total">%1$d eventos en el timbre</string>
-    <string name="history_error">No se pudo leer el historial</string>
+    <string name="action_refresh">Actualizar</string>
+    <string name="activity_all">Todas</string>
+    <string name="activity_today">Hoy</string>
+    <string name="activity_yesterday">Ayer</string>
+    <string name="activity_empty">Todavía no ha pasado nada.</string>
+    <string name="activity_error">No se pudo leer el historial de %1$s</string>
+    <string name="activity_missed">Llamada perdida</string>
+    <string name="activity_call">Llamada atendida</string>
+    <string name="activity_opened">Puerta abierta</string>
+    <string name="activity_card">Tarjeta</string>
+    <string name="activity_card_of">Tarjeta de %1$s</string>
+    <string name="activity_card_rejected">Tarjeta rechazada</string>
+    <string name="activity_card_rejected_of">Tarjeta rechazada: %1$s</string>
+    <string name="activity_motion">Movimiento</string>
+    <string name="activity_person">Persona</string>
     <string name="action_close">Cerrar</string>
     <string name="action_back">Volver</string>
     <string name="action_save">Guardar</string>
