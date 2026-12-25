@@ -1,5 +1,8 @@
 package app.portero.ui
 
+import android.provider.Settings
+import androidx.compose.material.icons.filled.NotificationsOff
+import app.portero.service.CallService
 import app.portero.data.ShareLink
 import androidx.compose.material3.OutlinedButton
 import android.content.Intent
@@ -136,6 +139,13 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(8.dp))
         SetupRow(onOpen = onSetup)
+        QuietNotificationRow(onOpen = {
+            context.startActivity(
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, CallService.CHANNEL_SERVICE),
+            )
+        })
         UpdateRow(
             state = updateState,
             onCheck = onCheckUpdates,
@@ -360,6 +370,32 @@ private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: (
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun QuietNotificationRow(onOpen: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        Icon(Icons.Filled.NotificationsOff, contentDescription = null, tint = Color(0xFF93A1B3))
+        Spacer(Modifier.padding(horizontal = 6.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.quiet_title),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                stringResource(R.string.quiet_hint),
+                color = Color(0xFF93A1B3),
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

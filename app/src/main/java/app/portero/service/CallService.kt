@@ -269,6 +269,34 @@ class CallService : Service() {
         notificationManager().notify(SERVICE_NOTIFICATION_ID, serviceNotification(text))
     }
 
+    /**
+     * While all is well the notification only exists because Android requires
+     * one for a foreground service: no text, silent, no status bar icon (#53).
+     * Android raises a foreground service channel to LOW at least, so MIN is not
+     * an option; the user can still turn the channel off from Settings and the
+     * service keeps listening. A problem to fix goes to a visible channel.
+     */
+    private fun serviceNotification(trouble: String? = null): Notification {
+        val builder = Notification.Builder(this, if (trouble == null) CHANNEL_SERVICE else CHANNEL_TROUBLE)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentTitle(getString(R.string.app_name))
+            .setShowWhen(false)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this,
+                    2,
+                    Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+        if (trouble != null) {
+            builder.setContentText(trouble).setStyle(Notification.BigTextStyle().bigText(trouble))
+        }
+        return builder.build()
+    }
+
     private fun onEvent(server: Server, event: CallEvent) {
         Log.i(TAG, "event ${server.name} call=${event.call} active=${event.active} ringing=${event.ringing}")
         when (RingPolicy.decide(event, server.normalizedBase(), ringingFrom)) {
@@ -396,23 +424,6 @@ class CallService : Service() {
         notificationManager().cancel(CALL_NOTIFICATION_ID)
     }
 
-    private fun serviceNotification(text: String = getString(R.string.service_listening)): Notification =
-        Notification.Builder(this, CHANNEL_SERVICE)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setOngoing(true)
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    this,
-                    2,
-                    Intent(this, MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                ),
-            )
-            .build()
-
     private fun createChannels() {
         val manager = notificationManager()
         // The old channel carried its own ringtone, which played on top of the
@@ -428,11 +439,18 @@ class CallService : Service() {
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
+        // Importance cannot be lowered on an existing channel: replace it.
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_SERVICE) }
         val service = NotificationChannel(
             CHANNEL_SERVICE,
             getString(R.string.channel_service),
             NotificationManager.IMPORTANCE_LOW,
-        )
+        ).apply { setShowBadge(false) }
+        val trouble = NotificationChannel(
+            CHANNEL_TROUBLE,
+            getString(R.string.channel_trouble),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { setShowBadge(false) }
         val alerts = NotificationChannel(
             CHANNEL_ALERTS,
             getString(R.string.channel_alerts),
@@ -440,6 +458,7 @@ class CallService : Service() {
         )
         manager.createNotificationChannel(call)
         manager.createNotificationChannel(service)
+        manager.createNotificationChannel(trouble)
         manager.createNotificationChannel(alerts)
     }
 
@@ -464,7 +483,9 @@ class CallService : Service() {
         private const val TAG = "CallService"
         private const val LEGACY_CHANNEL_CALL = "incoming_call"
         const val CHANNEL_CALL = "incoming_call_v2"
-        private const val CHANNEL_SERVICE = "service"
+        private const val LEGACY_CHANNEL_SERVICE = "service"
+        const val CHANNEL_SERVICE = "service_quiet"
+        private const val CHANNEL_TROUBLE = "service_trouble"
         private const val CHANNEL_ALERTS = "doorbell_alerts"
         private const val ALERT_NOTIFICATION_BASE = 1_000
         private const val SERVICE_NOTIFICATION_ID = 10
