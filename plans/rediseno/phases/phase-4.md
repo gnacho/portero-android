@@ -1,0 +1,68 @@
+---
+type: planning
+entity: phase
+plan: "rediseno"
+phase: 4
+status: pending
+created: "2026-12-25"
+updated: "2026-12-25"
+---
+
+# Phase 4: Puerta Fermax Wi-Box
+
+> Part of [rediseno](../plan.md)
+
+## Objective
+
+Añadir la puerta Fermax Wi-Box como segundo tipo de puerta, servida por el
+backend portero, que habla con wibox-daemon (add-on de Home Assistant).
+
+## Scope
+
+### Includes
+
+- Investigación inicial: qué sabe wibox-daemon del timbre (despierto o
+  dormido, timbrazo, imagen, directo) y con qué latencia. Resultado escrito
+  antes de implementar.
+- Backend: modo de puerta Fermax configurado con la URL y el token de
+  wibox-daemon (fuera del repo, en `portero.conf`); apertura, estado
+  (dormido o despierto), última imagen con su hora, directo a demanda vía
+  go2rtc RTSP con credenciales; capacidades reales (sin hablar ni tarjetas;
+  llamada solo si la investigación lo permite).
+- App: estados "Dormido" y "Despertando el portero..." (hasta 4 min), "Ver en
+  directo" a demanda, imagen con su hora, aviso "El portero está dormido" con
+  "Abrir al despertar" antes de abrir.
+
+### Excludes
+
+- Hablar por la Wi-Box y gestionar tarjetas (no los ofrece).
+- Cambios en wibox-daemon que no sean imprescindibles; si hacen falta, van
+  en su repo con su propio PR.
+
+## Prerequisites
+
+- [ ] Fase 3 fusionada (capacidades).
+- [ ] Add-on wibox con token rotado y cámara de HA actualizada (25-Dic-2026).
+
+## Deliverables
+
+- [ ] Nota de investigación de wibox-daemon.
+- [ ] Modo Fermax en el backend con tests contra un wibox-daemon falso.
+- [ ] Pantallas Fermax en la app.
+- [ ] Una segunda instancia o configuración del backend para la puerta
+      "Piso", desplegada.
+
+## Acceptance Criteria
+
+- [ ] Añadir la puerta Fermax desde la app muestra "Encontrado: Fermax Wi-Box"
+      con sus capacidades reales.
+- [ ] Abrir dormida avisa y abre al despertar; abrir despierta abre en el
+      momento (verificado en el timbre real).
+- [ ] El token de wibox-daemon nunca llega al móvil.
+- [ ] CI verde y backend desplegado.
+
+## Dependencies on Other Phases
+
+| Phase | Relationship | Notes |
+|-------|-------------|-------|
+| 3 | blocked-by | Capacidades y alta de puerta |
