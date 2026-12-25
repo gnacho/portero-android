@@ -104,16 +104,6 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 servers = app.settings.servers.first()
                 if (servers.any { it.configured }) CallService.start(context)
-                val requested = intent.getStringExtra(EXTRA_SERVER)
-                if (intent.getBooleanExtra(EXTRA_INCOMING, false)) {
-                    val server = servers.firstOrNull { it.normalizedBase() == requested } ?: servers.firstOrNull()
-                    if (server != null) {
-                        callCard = DeviceCard(
-                            server,
-                            Device(id = "portero", name = server.name, kind = "doorbell", stream = "hikvision-doorbell"),
-                        )
-                    }
-                }
             }
 
             // Announce a newer release on start (at most once a day). The dialog itself only
@@ -306,11 +296,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Without setIntent() the recreated activity would read the intent the
-        // task was originally launched with and miss the call. See issue #11.
         setIntent(intent)
         ShareLink.parse(intent.dataString)?.let { sharedServer = it }
-        if (intent.getBooleanExtra(EXTRA_INCOMING, false)) recreate()
     }
 
     /** A server received through a shared link, waiting for the user to accept it. */
@@ -358,9 +345,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val EXTRA_INCOMING = "incoming_call"
-        const val EXTRA_SERVER = "server"
-        private val darkScheme = darkColorScheme(
+        internal val darkScheme = darkColorScheme(
             primary = Color(0xFF3F8CFF),
             background = Color(0xFF0B0F14),
             surface = Color(0xFF141A22),

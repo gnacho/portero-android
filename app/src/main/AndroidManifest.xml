@@ -29,8 +29,6 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:theme="@style/Theme.Portero">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -44,6 +42,21 @@
                 <data android:scheme="portero" android:host="add" />
             </intent-filter>
         </activity>
+
+        <!--
+            The only screen allowed over the lock screen. It has its own task and
+            shows nothing but the call, so closing it goes back to the lock and
+            not to the servers, people and tokens behind it.
+        -->
+        <activity
+            android:name=".CallActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Portero"
+            android:turnScreenOn="true" />
 
         <!--
             specialUse, not dataSync: dataSync is capped at 6 hours per day since

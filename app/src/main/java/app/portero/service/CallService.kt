@@ -20,6 +20,7 @@ import android.os.Vibrator
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.ServiceCompat
+import app.portero.CallActivity
 import app.portero.MainActivity
 import app.portero.PorteroApp
 import app.portero.R
@@ -334,10 +335,7 @@ class CallService : Service() {
         PendingIntent.getActivity(
             this,
             requestCode,
-            Intent(this, MainActivity::class.java)
-                .putExtra(MainActivity.EXTRA_INCOMING, true)
-                .putExtra(MainActivity.EXTRA_SERVER, server.normalizedBase())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            CallActivity.createIntent(this, server),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
