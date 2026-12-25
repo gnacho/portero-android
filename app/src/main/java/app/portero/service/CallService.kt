@@ -338,13 +338,20 @@ class CallService : Service() {
         synchronized(book) { Ringing.publish(book) }
         val first = change == RingBook.Change.FIRST
         Log.i(TAG, "ring ${server.name}: first=$first simulated=$simulated")
-        notificationManager().notify(callNotificationId(server.normalizedBase()), callNotification(server, first, simulated))
+        // A refused notification must never take the listener down with it.
+        runCatching {
+            notificationManager().notify(callNotificationId(server.normalizedBase()), callNotification(server, first, simulated))
+        }.onFailure { Log.w(TAG, "call notification refused: ${it.message}") }
         if (!first) return
 
         acquireWakeLock()
         playRingtone()
         vibrate()
+        armTimeout()
+    }
 
+    /** Nobody picks up: give up on every door. Restarted when a door is left ringing alone. */
+    private fun armTimeout() {
         ringTimeout?.cancel()
         ringTimeout = scope.launch {
             delay(RING_TIMEOUT_MS)
@@ -362,7 +369,8 @@ class CallService : Service() {
         synchronized(book) { ringServers.remove(base) }
         synchronized(book) { Ringing.publish(book) }
         notificationManager().cancel(callNotificationId(base))
-        if (change == RingBook.Change.LAST_ENDED) silence()
+        // The door left ringing gets its own full time, not what the first one had left.
+        if (change == RingBook.Change.LAST_ENDED) silence() else armTimeout()
     }
 
     private fun callNotificationId(base: String) = CALL_NOTIFICATION_BASE + (base.hashCode() and 0xfff)
@@ -391,7 +399,9 @@ class CallService : Service() {
         // Only the first door may take the screen; the call screen offers the rest.
         if (fullScreen) builder.setFullScreenIntent(answer, true)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // CallStyle is only accepted with a full-screen intent: the second door
+        // gets plain actions, or Android refuses the notification and throws.
+        if (fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val caller = Person.Builder().setName(title).setImportant(true).build()
             builder.setStyle(Notification.CallStyle.forIncomingCall(caller, decline, answer))
         } else {

@@ -130,12 +130,10 @@ fun CallScreen(
         }
     }
 
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(color)
-            .verticalScroll(rememberScrollState()),
-    ) {
+    Column(modifier.fillMaxSize().background(color)) {
+      // Header, video and notes scroll; the swipe and the buttons stay at the
+      // bottom where the thumb is, as on a phone call.
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         others.firstOrNull()?.let { other ->
             AlsoRinging(other, onAttend = { onAttend(other) })
         }
@@ -198,7 +196,7 @@ fun CallScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+      }
 
         SwipeToOpen(
             label = stringResource(if (state.busy) R.string.door_opening else R.string.door_swipe),
