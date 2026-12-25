@@ -247,19 +247,29 @@ fun DoorSettingsScreen(
                 }
             }
 
-            SectionTitle(stringResource(R.string.settings_phone_section))
-            SectionCard {
-                OptionRow(
-                    icon = Icons.Filled.Notifications,
-                    title = stringResource(R.string.settings_ring_here),
-                    hint = stringResource(if (ring) R.string.settings_ring_here_on else R.string.settings_ring_here_off),
-                    onClick = { ring = !ring },
-                    trailing = { Switch(checked = ring, onCheckedChange = { ring = it }) },
-                )
-                val c = caps
-                if (!isNew && c != null && c.hasMotion && initial.admin) {
-                    SectionDivider()
-                    MotionSection(initial)
+            // A door that cannot tell a ring (Wi-Box) has nothing to ring here:
+            // the switch goes, and the door is saved with it off.
+            val known = found?.caps ?: caps
+            val canRing = known?.has(DoorCapabilities.RING) != false
+            LaunchedEffect(canRing) { if (!canRing) ring = false }
+            val c = caps
+            val motion = !isNew && c != null && c.hasMotion && initial.admin
+            if (canRing || motion) {
+                SectionTitle(stringResource(R.string.settings_phone_section))
+                SectionCard {
+                    if (canRing) {
+                        OptionRow(
+                            icon = Icons.Filled.Notifications,
+                            title = stringResource(R.string.settings_ring_here),
+                            hint = stringResource(if (ring) R.string.settings_ring_here_on else R.string.settings_ring_here_off),
+                            onClick = { ring = !ring },
+                            trailing = { Switch(checked = ring, onCheckedChange = { ring = it }) },
+                        )
+                    }
+                    if (motion) {
+                        if (canRing) SectionDivider()
+                        MotionSection(initial)
+                    }
                 }
             }
 
@@ -481,6 +491,7 @@ private fun MotionSection(server: Server) {
 internal fun typeLabel(type: String): String = when (type) {
     DoorCapabilities.TYPE_HOME_ASSISTANT -> stringResource(R.string.type_home_assistant)
     DoorCapabilities.TYPE_HIKVISION -> stringResource(R.string.type_hikvision)
+    DoorCapabilities.TYPE_FERMAX_WIBOX -> stringResource(R.string.type_fermax_wibox)
     else -> type
 }
 

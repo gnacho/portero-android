@@ -44,6 +44,7 @@ data class CallEvent(
     val errors: List<String> = emptyList(),
     val caller: CallerInfo? = null,
     val door: DoorStatus? = null,
+    val wibox: WiboxState? = null,
 ) {
     /** A call is active for anything the device does not report as idle. */
     val active: Boolean
@@ -151,7 +152,32 @@ enum class CallAction(val wire: String) {
     CLOSE("close"),
     ALWAYS_OPEN("alwaysOpen"),
     RESUME("resume"),
+    /** Wi-Box: the server waits in the background for the doorbell to wake, then opens. */
+    OPEN_WHEN_AWAKE("open_when_awake"),
 }
+
+/** The outcome of the last open of a Wi-Box door. */
+@Serializable
+data class WiboxOpen(
+    val at: String = "",
+    val ok: Boolean = false,
+    val error: String = "",
+)
+
+/**
+ * Sleep and open state of a Fermax Wi-Box door. [awake] is the vendor cloud's
+ * last check (it can lag minutes), [live] a video session up right now.
+ */
+@Serializable
+data class WiboxState(
+    val awake: Boolean = false,
+    @SerialName("checked_at") val checkedAt: String = "",
+    @SerialName("cloud_ok") val cloudOk: Boolean = false,
+    val live: Boolean = false,
+    val opening: Boolean = false,
+    @SerialName("last_open") val lastOpen: WiboxOpen? = null,
+    @SerialName("image_at") val imageAt: String = "",
+)
 
 /** A person enrolled on the door station, with the cards bound to them. */
 @Serializable

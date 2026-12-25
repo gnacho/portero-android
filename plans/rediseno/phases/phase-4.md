@@ -3,7 +3,7 @@ type: planning
 entity: phase
 plan: "rediseno"
 phase: 4
-status: pending
+status: in_progress
 created: "2026-12-25"
 updated: "2026-12-25"
 ---
@@ -46,19 +46,19 @@ backend portero, que habla con wibox-daemon (add-on de Home Assistant).
 
 ## Deliverables
 
-- [ ] Nota de investigación de wibox-daemon.
-- [ ] Modo Fermax en el backend con tests contra un wibox-daemon falso.
-- [ ] Pantallas Fermax en la app.
-- [ ] Una segunda instancia o configuración del backend para la puerta
+- [x] Nota de investigación de wibox-daemon.
+- [x] Modo Fermax en el backend con tests contra un wibox-daemon falso.
+- [x] Pantallas Fermax en la app.
+- [x] Una segunda instancia o configuración del backend para la puerta
       "Piso", desplegada.
 
 ## Acceptance Criteria
 
-- [ ] Añadir la puerta Fermax desde la app muestra "Encontrado: Fermax Wi-Box"
+- [x] Añadir la puerta Fermax desde la app muestra "Encontrado: Fermax Wi-Box"
       con sus capacidades reales.
 - [ ] Abrir dormida avisa y abre al despertar; abrir despierta abre en el
       momento (verificado en el timbre real).
-- [ ] El token de wibox-daemon nunca llega al móvil.
+- [x] El token de wibox-daemon nunca llega al móvil.
 - [ ] CI verde y backend desplegado.
 
 ## Dependencies on Other Phases
@@ -66,3 +66,14 @@ backend portero, que habla con wibox-daemon (add-on de Home Assistant).
 | Phase | Relationship | Notes |
 |-------|-------------|-------|
 | 3 | blocked-by | Capacidades y alta de puerta |
+
+## Estado (25-Dic-2026)
+
+- Nota: [research-wibox-daemon.md](../research-wibox-daemon.md).
+- Backend: gnacho/portero#88, desplegado en el CT 226 como `portero-wibox`
+  (puerto 8099) con el flujo `wibox` en el go2rtc de Home Assistant.
+- App: portada nueva (#61) y pantallas Fermax en `feat/wibox-home`.
+- Publicada en `https://portero.cloudless.club/wibox` (misma URL, ruta propia
+  en el borde y proxy frpc aparte).
+- Pendiente: abrir dormida/despierta y el directo en el timbre real (la nube de
+  Fermax da `timeout esperando "login"` todo el día).

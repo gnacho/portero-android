@@ -356,6 +356,7 @@ class MainActivity : ComponentActivity() {
                                 if (card.device.doorbell) doorKey = card.server.normalizedBase() else camera = card
                             },
                             onPeople = { peopleServer = it },
+                            onTalk = { callCard = it },
                             onAddDoor = { tab = Tab.SETTINGS; addDoor = true },
                             onRefresh = { reload += 1 },
                             setupWarning = setupStatus?.ready == false,
