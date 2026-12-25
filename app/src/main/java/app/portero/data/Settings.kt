@@ -28,6 +28,12 @@ data class Server(
     val color: Int = -1,
     /** "Sonar en este móvil": off keeps listening and logging, without the call. */
     val ring: Boolean = true,
+    /** Ringtone volume for this door, 0-100 % of the phone's ring volume. */
+    val ringVolume: Int = 100,
+    /** "Silenciar llamadas": the call still shows, without tone or vibration. */
+    val silent: Boolean = false,
+    /** Motion and door notifications from this door. */
+    val alerts: Boolean = true,
 ) {
     val configured: Boolean get() = baseUrl.isNotBlank() && token.isNotBlank()
 
@@ -47,6 +53,10 @@ data class Server(
     fun captureUrl(): String = normalizedBase() + "/api/cards/capture"
 
     fun motionUrl(): String = normalizedBase() + "/api/motion"
+
+    fun audioUrl(): String = normalizedBase() + "/api/audio"
+
+    fun infoUrl(): String = normalizedBase() + "/api/info"
 
     fun normalizedBase(): String = baseUrl.trim().trimEnd('/')
 

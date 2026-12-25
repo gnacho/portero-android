@@ -250,4 +250,24 @@
     <string name="accent_orange">Naranja</string>
     <string name="accent_purple">Morado</string>
     <string name="video_retrying">Sin vídeo, reintentando…</string>
+    <string name="settings_silent">Silenciar llamadas</string>
+    <string name="settings_silent_on">La llamada aparece sin tono ni vibración</string>
+    <string name="settings_silent_off">Suena con tono y vibración</string>
+    <string name="settings_ring_volume">Volumen del tono</string>
+    <string name="settings_percent">%1$d %%</string>
+    <string name="settings_alerts">Notificaciones</string>
+    <string name="settings_alerts_on">Avisos de movimiento y de la puerta</string>
+    <string name="settings_alerts_off">Sin avisos; quedan en Actividad</string>
+    <string name="settings_station_section">Sonido del timbre</string>
+    <string name="station_speaker">Altavoz (aviso y mensajes)</string>
+    <string name="station_talk">Audio bidireccional (al hablar)</string>
+    <string name="station_microphone">Micrófono del timbre</string>
+    <string name="station_needs_admin">Para cambiarlos hace falta el token de administrador de este servidor.</string>
+    <string name="settings_versions">Versiones</string>
+    <string name="version_app">App</string>
+    <string name="version_server">Servidor</string>
+    <string name="version_model">Timbre</string>
+    <string name="version_firmware">Firmware</string>
+    <string name="version_unknown">Desconocida</string>
+    <string name="version_loading">Consultando…</string>
 </resources>

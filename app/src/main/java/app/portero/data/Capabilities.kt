@@ -20,6 +20,8 @@ data class DoorCapabilities(
     val canKeepOpen: Boolean get() = has(KEEP_OPEN)
     val hasHistory: Boolean get() = has(HISTORY)
     val hasMotion: Boolean get() = has(MOTION)
+
+    val hasAudio: Boolean get() = has(AUDIO)
     val hasCards: Boolean get() = has(CARDS)
 
     /** The door sleeps (Wi-Box): open may answer "asleep" and live video wakes it first. */
@@ -41,6 +43,7 @@ data class DoorCapabilities(
         const val HISTORY = "history"
         const val MOTION = "motion"
         const val CARDS = "cards"
+        const val AUDIO = "audio"
         const val WAKE = "wake"
 
         /** In the order the door settings list them. */

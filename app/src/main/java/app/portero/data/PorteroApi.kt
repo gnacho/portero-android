@@ -246,6 +246,30 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
         return json.decodeFromString(adminCall(admin(server, server.motionUrl()).put(payload).build(), 20))
     }
 
+    /** Any token may read the station volumes; changing them needs the admin one. */
+    fun audio(server: Server): StationAudio = getJson(server, server.audioUrl())
+
+    fun setAudio(server: Server, audio: StationAudio): StationAudio {
+        val payload = json.encodeToString(StationAudio.serializer(), audio).toRequestBody(JSON)
+        return json.decodeFromString(adminCall(admin(server, server.audioUrl()).put(payload).build(), 20))
+    }
+
+    /** Null on a backend from before `/api/info`. */
+    fun info(server: Server): ServerInfo? =
+        runCatching { getJson<ServerInfo>(server, server.infoUrl()) }
+            .getOrElse { if (it is HttpStatusException && it.code == 404) null else throw it }
+
+    private inline fun <reified T> getJson(server: Server, url: String): T {
+        val request = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer ${server.adminToken.ifBlank { server.token }}")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw HttpStatusException.from(response)
+            return json.decodeFromString<T>(response.body.string())
+        }
+    }
+
     fun talkRequest(server: Server, body: RequestBody): Request =
         Request.Builder()
             .url(server.talkUrl())
