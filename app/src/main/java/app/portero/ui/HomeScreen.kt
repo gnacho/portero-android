@@ -217,7 +217,7 @@ fun BadgePlate(badge: DoorBadge, modifier: Modifier = Modifier) {
     }
 }
 
-private data class Snapshot(val bitmap: Bitmap, val takenAt: Long)
+internal data class Snapshot(val bitmap: Bitmap, val takenAt: Long)
 
 @Composable
 private fun DoorTile(
@@ -327,7 +327,7 @@ private fun DoorTile(
 }
 
 @Composable
-private fun doorState(state: CallEvent?): Pair<String, Color> {
+internal fun doorState(state: CallEvent?): Pair<String, Color> {
     val door = state?.door
     return when {
         state == null -> stringResource(R.string.door_unknown) to MaterialTheme.colorScheme.onSurfaceVariant
@@ -360,7 +360,7 @@ private fun CameraRow(door: Door, card: DeviceCard, onClick: () -> Unit) {
 }
 
 /** Fresh snapshot when the backend answers, otherwise the last cached one with its time. */
-private fun loadSnapshot(api: PorteroApi, server: Server, device: Device, cacheDir: File): Snapshot? {
+internal fun loadSnapshot(api: PorteroApi, server: Server, device: Device, cacheDir: File): Snapshot? {
     val cached = File(cacheDir, "snap-${server.normalizedBase().hashCode()}-${device.id}.jpg")
     val fresh = runCatching { api.snapshot(server, device.id) }.getOrNull()
     val (bytes, at) = when {

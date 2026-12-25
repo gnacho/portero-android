@@ -1,6 +1,9 @@
 package app.portero.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +15,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.Button
@@ -29,26 +33,27 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.ui.PlayerView
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import app.portero.R
+import app.portero.data.DoorBadge
 import app.portero.data.DoorStatus
-import androidx.annotation.StringRes
+import kotlinx.coroutines.delay
 
 data class CallUiState(
     val callState: String = "unknown",
@@ -79,144 +84,223 @@ fun callStateLabel(raw: String): Int = when (raw) {
     else -> R.string.state_unknown
 }
 
+/** "Hablando, 0:31": minutes are not padded, seconds are. */
+fun talkClock(seconds: Long): String {
+    val s = seconds.coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+private val Reject = Color(0xFFC62828)
+private val Ink = Color(0xFF141C2E)
+
+/**
+ * The call, painted in the colour of the door that rings so two doors cannot be
+ * confused at a glance. Stays on its own colours in light and dark themes: it
+ * sits on live video and must read the same over the lock screen.
+ */
 @Composable
 fun CallScreen(
+    title: String,
+    badge: DoorBadge,
     url: String,
     token: String,
     state: CallUiState,
+    ringing: Boolean,
     onAnswer: () -> Unit,
+    onReject: () -> Unit,
     onHangup: () -> Unit,
-    onBack: () -> Unit,
-    onOpenDoor: () -> Unit,
     onToggleMic: () -> Unit,
-    onKeepOpen: () -> Unit,
-    onResume: () -> Unit,
+    onOpenDoor: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    simulated: Boolean = false,
+    canTalk: Boolean = true,
+    others: List<Door> = emptyList(),
+    onAttend: (Door) -> Unit = {},
 ) {
-    Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        Box {
-            ZoomableBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+    val color = Color(badge.argb)
+    val talking = !ringing && (state.microphone || state.callState == "onCall")
+    var since by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(talking) { since = if (talking) System.currentTimeMillis() else null }
+    val elapsed by produceState(0L, since) {
+        val start = since ?: return@produceState
+        while (true) {
+            value = (System.currentTimeMillis() - start) / 1000
+            delay(1_000)
+        }
+    }
+
+    Column(modifier.fillMaxSize().background(color)) {
+      // Header, video and notes scroll; the swipe and the buttons stay at the
+      // bottom where the thumb is, as on a phone call.
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        others.firstOrNull()?.let { other ->
+            AlsoRinging(other, onAttend = { onAttend(other) })
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BigPlate(badge)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        ringing && simulated -> stringResource(R.string.call_test_heading)
+                        ringing -> stringResource(R.string.call_heading_ringing)
+                        talking -> stringResource(R.string.call_heading_talking, talkClock(elapsed))
+                        else -> stringResource(callStateLabel(state.callState))
+                    },
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.Top)) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close), tint = Color.White)
+            }
+        }
+
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
+            ZoomableBox(Modifier.fillMaxSize()) {
                 PlayerSurface(url = url, token = token)
             }
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    tint = Color.White,
+        }
+
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            val lines = listOfNotNull(
+                state.message,
+                doorLabel(state.door),
+                state.lastAlert,
+            )
+            lines.forEach {
+                Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
+            }
+            if (!canTalk) {
+                Text(
+                    stringResource(R.string.call_listen_only),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(callStateLabel(state.callState)),
-            color = Color.White,
-            fontWeight = FontWeight.SemiBold,
+
+      }
+
+        SwipeToOpen(
+            label = stringResource(if (state.busy) R.string.door_opening else R.string.door_swipe),
+            color = lerp(color, Color.Black, 0.35f),
+            busy = state.busy,
+            onOpen = onOpenDoor,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
-        doorLabel(state.door)?.let {
-            Text(
-                text = it,
-                color = if (state.door?.isOpen == true || state.door?.alwaysOpen == true) Color(0xFFE0A03A) else Color(0xFF93A1B3),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-        state.lastAlert?.let {
-            Text(
-                text = it,
-                color = Color(0xFF93A1B3),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-        }
-        state.message?.let {
-            Text(it, color = Color(0xFFFFB4A8), modifier = Modifier.padding(horizontal = 16.dp))
-        }
-        Spacer(Modifier.height(12.dp))
+
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ActionButton(stringResource(R.string.call_answer), Icons.Filled.Call, Color(0xFF2FBF71), enabled = !state.busy, onClick = onAnswer, modifier = Modifier.weight(1f))
-            ActionButton(
-                label = stringResource(if (state.ringing) R.string.call_reject else R.string.call_hangup),
-                icon = Icons.Filled.CallEnd,
-                color = Color(0xFFE0574F),
-                enabled = !state.busy,
-                onClick = onHangup,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ActionButton(stringResource(R.string.call_open_door), Icons.Filled.LockOpen, Color(0xFFE0A03A), enabled = !state.busy, onClick = onOpenDoor, modifier = Modifier.weight(1f))
-            ActionButton(
-                label = stringResource(R.string.call_video),
-                icon = Icons.Filled.Videocam,
-                color = Color(0xFF3F8CFF),
-                enabled = true,
-                onClick = onBack,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        state.door?.let { door ->
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ActionButton(
-                    label = stringResource(if (door.alwaysOpen) R.string.call_resume else R.string.call_keep_open),
-                    icon = Icons.Filled.Lock,
-                    color = Color(0xFFB07BFF),
-                    enabled = !state.busy,
-                    onClick = if (door.alwaysOpen) onResume else onKeepOpen,
-                    modifier = Modifier.weight(1f),
+            if (ringing) {
+                CallButton(stringResource(R.string.call_reject), Icons.Filled.CallEnd, Reject, Color.White, !state.busy || simulated, onReject, Modifier.weight(1f))
+                CallButton(
+                    stringResource(if (canTalk) R.string.call_answer else R.string.call_listen),
+                    if (canTalk) Icons.Filled.Call else Icons.AutoMirrored.Filled.VolumeUp,
+                    Color.White,
+                    Ink,
+                    !state.busy || simulated,
+                    onAnswer,
+                    Modifier.weight(1f),
                 )
+            } else {
+                if (canTalk) {
+                    CallButton(
+                        stringResource(if (state.microphone) R.string.call_heard else R.string.call_muted),
+                        if (state.microphone) Icons.Filled.Mic else Icons.Filled.MicOff,
+                        if (state.microphone) Color.White else Color.White.copy(alpha = 0.18f),
+                        if (state.microphone) Ink else Color.White,
+                        true,
+                        onToggleMic,
+                        Modifier.weight(1f),
+                    )
+                }
+                CallButton(stringResource(R.string.call_hangup), Icons.Filled.CallEnd, Reject, Color.White, true, onHangup, Modifier.weight(1f))
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            IconButton(
-                onClick = onToggleMic,
-                modifier = Modifier
-                    .size(64.dp)
-                    .background(
-                        if (state.microphone) Color(0xFF2FBF71) else Color(0xFF1B232D),
-                        CircleShape,
-                    ),
-            ) {
-                Icon(
-                    imageVector = if (state.microphone) Icons.Filled.Mic else Icons.Filled.MicOff,
-                    contentDescription = stringResource(R.string.call_microphone),
-                    tint = Color.White,
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** The door's plate, large and inverted: white tile, label in the door colour. */
+@Composable
+private fun BigPlate(badge: DoorBadge) {
+    Box(
+        Modifier
+            .size(72.dp)
+            .border(3.dp, Color.White, RoundedCornerShape(18.dp))
+            .padding(5.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color.White),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
-            text = stringResource(if (state.microphone) R.string.call_mic_on else R.string.call_mic_off),
-            color = Color(0xFF93A1B3),
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.bodySmall,
+            badge.label,
+            color = Color(badge.argb),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/** A second door rings while this one is on screen. */
+@Composable
+private fun AlsoRinging(other: Door, onAttend: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(other.badge.argb))
+            .border(2.dp, Color.White, RoundedCornerShape(14.dp))
+            .clickable(onClick = onAttend)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BadgePlate(other.badge, Modifier.size(28.dp).border(1.5.dp, Color.White, RoundedCornerShape(10.dp)))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            stringResource(R.string.call_also_ringing, other.title),
+            color = Color.White,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            stringResource(R.string.call_attend),
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            textDecoration = TextDecoration.Underline,
         )
     }
 }
 
 @Composable
-private fun ActionButton(
+private fun CallButton(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    color: Color,
+    icon: ImageVector,
+    container: Color,
+    content: Color,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -224,11 +308,17 @@ private fun ActionButton(
     Button(
         onClick = onClick,
         enabled = enabled,
+        shape = RoundedCornerShape(18.dp),
         modifier = modifier.height(60.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = color.copy(alpha = 0.18f), contentColor = color),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = container,
+            contentColor = content,
+            disabledContainerColor = container.copy(alpha = 0.5f),
+            disabledContentColor = content.copy(alpha = 0.7f),
+        ),
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(8.dp))
-        Text(label, fontWeight = FontWeight.SemiBold)
+        Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

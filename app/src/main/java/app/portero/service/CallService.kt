@@ -37,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -62,8 +63,9 @@ class CallService : Service() {
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var ringTimeout: Job? = null
-    private var ringingFrom: String? = null
-    private var ringingServer: Server? = null
+    /** Doors ringing now; guarded by itself because every stream reports on its own thread. */
+    private val book = RingBook()
+    private val ringServers = mutableMapOf<String, Server>()
     private val alertGate = AlertGate()
 
     private val api get() = (application as PorteroApp).api
@@ -99,16 +101,32 @@ class CallService : Service() {
                 return START_NOT_STICKY
             }
 
-            ACTION_DISMISS -> stopRinging()
+            // Without a server: the call screen went away, silence every door.
+            ACTION_DISMISS -> intent.getStringExtra(EXTRA_SERVER)?.let(::endRing) ?: stopRinging()
 
             ACTION_REJECT -> {
-                val server = ringingServer
-                stopRinging()
-                if (server != null) {
+                val base = intent.getStringExtra(EXTRA_SERVER)
+                val (server, simulated) = synchronized(book) {
+                    val target = base ?: book.doors.firstOrNull()
+                    ringServers[target] to (target != null && target in book.simulated)
+                }
+                server?.let { endRing(it.normalizedBase()) }
+                if (server != null && !simulated) {
                     scope.launch {
                         runCatching { api.action(server, CallAction.REJECT) }
                             .onFailure { Log.w(TAG, "reject failed: ${it.message}") }
                     }
+                }
+            }
+
+            ACTION_TEST -> intent.getStringExtra(EXTRA_SERVER)?.let { base ->
+                scope.launch {
+                    val server = settingsRepo.servers.first().firstOrNull { it.normalizedBase() == base }
+                        ?: return@launch
+                    val change = synchronized(book) {
+                        book.startTest(base).also { if (it != RingBook.Change.NONE) ringServers[base] = server }
+                    }
+                    ring(server, change, simulated = true)
                 }
             }
         }
@@ -299,52 +317,91 @@ class CallService : Service() {
 
     private fun onEvent(server: Server, event: CallEvent) {
         Log.i(TAG, "event ${server.name} call=${event.call} active=${event.active} ringing=${event.ringing}")
-        when (RingPolicy.decide(event, server.normalizedBase(), ringingFrom)) {
-            RingPolicy.Decision.START -> startRinging(server)
-            RingPolicy.Decision.STOP -> stopRinging()
-            RingPolicy.Decision.IGNORE -> Unit
+        val base = server.normalizedBase()
+        val change = synchronized(book) {
+            book.onEvent(event, base).also { if (it == RingBook.Change.FIRST || it == RingBook.Change.ANOTHER) ringServers[base] = server }
+        }
+        when (change) {
+            RingBook.Change.FIRST, RingBook.Change.ANOTHER -> ring(server, change, simulated = false)
+            RingBook.Change.ENDED, RingBook.Change.LAST_ENDED -> ended(base, change)
+            RingBook.Change.NONE -> Unit
         }
     }
 
-    private fun startRinging(server: Server) {
-        ringingFrom = server.normalizedBase()
-        ringingServer = server
-        Log.i(TAG, "startRinging: posting call notification and ringtone")
+    /**
+     * The first door takes the screen and the tone. A second one while the first
+     * still rings only posts its own call notification: the call screen shows it
+     * as "también llaman en" instead of jumping away from the first.
+     */
+    private fun ring(server: Server, change: RingBook.Change, simulated: Boolean) {
+        if (change != RingBook.Change.FIRST && change != RingBook.Change.ANOTHER) return
+        synchronized(book) { Ringing.publish(book) }
+        val first = change == RingBook.Change.FIRST
+        Log.i(TAG, "ring ${server.name}: first=$first simulated=$simulated")
+        // A refused notification must never take the listener down with it.
+        runCatching {
+            notificationManager().notify(callNotificationId(server.normalizedBase()), callNotification(server, first, simulated))
+        }.onFailure { Log.w(TAG, "call notification refused: ${it.message}") }
+        if (!first) return
 
-        notificationManager().notify(CALL_NOTIFICATION_ID, callNotification(server))
         acquireWakeLock()
         playRingtone()
         vibrate()
+        armTimeout()
+    }
 
+    /** Nobody picks up: give up on every door. Restarted when a door is left ringing alone. */
+    private fun armTimeout() {
         ringTimeout?.cancel()
         ringTimeout = scope.launch {
             delay(RING_TIMEOUT_MS)
-            Log.i(TAG, "startRinging: nobody picked up after ${RING_TIMEOUT_MS / 1000}s")
+            Log.i(TAG, "ring: nobody picked up after ${RING_TIMEOUT_MS / 1000}s")
             stopRinging()
         }
     }
 
-    private fun callNotification(server: Server): Notification {
+    private fun endRing(base: String) {
+        ended(base, synchronized(book) { book.remove(base) })
+    }
+
+    private fun ended(base: String, change: RingBook.Change) {
+        if (change != RingBook.Change.ENDED && change != RingBook.Change.LAST_ENDED) return
+        synchronized(book) { ringServers.remove(base) }
+        synchronized(book) { Ringing.publish(book) }
+        notificationManager().cancel(callNotificationId(base))
+        // The door left ringing gets its own full time, not what the first one had left.
+        if (change == RingBook.Change.LAST_ENDED) silence() else armTimeout()
+    }
+
+    private fun callNotificationId(base: String) = CALL_NOTIFICATION_BASE + (base.hashCode() and 0xfff)
+
+    private fun callNotification(server: Server, fullScreen: Boolean, simulated: Boolean): Notification {
         val title = server.name.ifBlank { getString(R.string.app_name) }
-        val answer = activityIntent(server, requestCode = 1)
+        val code = server.normalizedBase().hashCode() and 0xfff
+        val answer = activityIntent(server, requestCode = 0x10000 + code)
         val decline = PendingIntent.getService(
             this,
-            3,
-            Intent(this, CallService::class.java).setAction(ACTION_REJECT),
+            0x20000 + code,
+            Intent(this, CallService::class.java)
+                .setAction(ACTION_REJECT)
+                .putExtra(EXTRA_SERVER, server.normalizedBase()),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
         val builder = Notification.Builder(this, CHANNEL_CALL)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(title)
-            .setContentText(getString(R.string.call_ringing))
+            .setContentText(getString(if (simulated) R.string.call_test_ringing else R.string.call_ringing))
             .setCategory(Notification.CATEGORY_CALL)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setFullScreenIntent(answer, true)
             .setContentIntent(answer)
+        // Only the first door may take the screen; the call screen offers the rest.
+        if (fullScreen) builder.setFullScreenIntent(answer, true)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // CallStyle is only accepted with a full-screen intent: the second door
+        // gets plain actions, or Android refuses the notification and throws.
+        if (fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val caller = Person.Builder().setName(title).setImportant(true).build()
             builder.setStyle(Notification.CallStyle.forIncomingCall(caller, decline, answer))
         } else {
@@ -407,10 +464,20 @@ class CallService : Service() {
         }
     }
 
+    /** Every door at once: timeout, stop, the call screen closing. */
     private fun stopRinging() {
-        if (ringingFrom == null) return
-        ringingFrom = null
-        ringingServer = null
+        val ringing = synchronized(book) {
+            book.doors.also {
+                book.clear()
+                ringServers.clear()
+            }
+        }
+        synchronized(book) { Ringing.publish(book) }
+        ringing.forEach { notificationManager().cancel(callNotificationId(it)) }
+        silence()
+    }
+
+    private fun silence() {
         ringTimeout?.cancel()
         ringTimeout = null
         player?.let {
@@ -421,7 +488,6 @@ class CallService : Service() {
         vibrator?.cancel()
         wakeLock?.let { if (it.isHeld) runCatching { it.release() } }
         wakeLock = null
-        notificationManager().cancel(CALL_NOTIFICATION_ID)
     }
 
     private fun createChannels() {
@@ -489,12 +555,30 @@ class CallService : Service() {
         private const val CHANNEL_ALERTS = "doorbell_alerts"
         private const val ALERT_NOTIFICATION_BASE = 1_000
         private const val SERVICE_NOTIFICATION_ID = 10
-        private const val CALL_NOTIFICATION_ID = 11
+        private const val CALL_NOTIFICATION_BASE = 200_000
         private const val RING_TIMEOUT_MS = 45_000L
 
         const val ACTION_STOP = "app.portero.STOP"
         const val ACTION_DISMISS = "app.portero.DISMISS"
         const val ACTION_REJECT = "app.portero.REJECT"
+        const val ACTION_TEST = "app.portero.TEST"
+        const val EXTRA_SERVER = "server"
+
+        /** "Probar el timbre": ring this phone for a door without the doorbell. */
+        fun test(context: Context, server: Server) {
+            context.startService(
+                Intent(context, CallService::class.java).setAction(ACTION_TEST).putExtra(EXTRA_SERVER, server.normalizedBase()),
+            )
+        }
+
+        /** Silence one door (answered or rejected on screen), or all of them. */
+        fun dismiss(context: Context, server: Server? = null) {
+            context.startService(
+                Intent(context, CallService::class.java).setAction(ACTION_DISMISS).apply {
+                    server?.let { putExtra(EXTRA_SERVER, it.normalizedBase()) }
+                },
+            )
+        }
 
         fun start(context: Context) {
             runCatching {

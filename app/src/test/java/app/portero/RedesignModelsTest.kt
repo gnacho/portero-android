@@ -6,6 +6,7 @@ import app.portero.data.Server
 import app.portero.ui.DeviceCard
 import app.portero.ui.Door
 import app.portero.ui.SwipeTrack
+import app.portero.ui.talkClock
 import app.portero.ui.theme.Appearance
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -113,5 +114,14 @@ class RedesignModelsTest {
         assertEquals(Appearance.SYSTEM, Appearance.from("bogus"))
         assertEquals(Appearance.DARK, Appearance.from("dark"))
         assertEquals(Appearance.LIGHT, Appearance.from("light"))
+    }
+
+    @Test
+    fun talkClockPadsSecondsOnly() {
+        assertEquals("0:00", talkClock(0))
+        assertEquals("0:31", talkClock(31))
+        assertEquals("1:05", talkClock(65))
+        assertEquals("12:00", talkClock(720))
+        assertEquals("0:00", talkClock(-3))
     }
 }

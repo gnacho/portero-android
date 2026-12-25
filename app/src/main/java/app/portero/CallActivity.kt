@@ -19,7 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import app.portero.data.Server
-import app.portero.service.CallService
+import app.portero.service.Ringing
+import app.portero.ui.Door
+import androidx.compose.runtime.key
 import app.portero.ui.DEFAULT_DOORBELL_STREAM
 import app.portero.ui.DoorbellCall
 import kotlinx.coroutines.flow.first
@@ -39,22 +41,36 @@ class CallActivity : ComponentActivity() {
         requested = intent.getStringExtra(EXTRA_SERVER)
         val app = application as PorteroApp
         setContent {
-            var server by remember { mutableStateOf<Server?>(null) }
-            LaunchedEffect(requested) {
-                val servers = app.settings.servers.first().filter { it.configured }
-                val calling = servers.firstOrNull { it.normalizedBase() == requested } ?: servers.firstOrNull()
-                if (calling == null) finish() else server = calling
+            var servers by remember { mutableStateOf<List<Server>?>(null) }
+            LaunchedEffect(Unit) {
+                servers = app.settings.servers.first()
+                if (servers.orEmpty().none { it.configured }) finish()
             }
+            val doors = remember(servers) { Door.group(servers.orEmpty(), emptyList()) }
+            val door = doors.firstOrNull { it.key == requested } ?: doors.firstOrNull()
             MaterialTheme(colorScheme = VideoScheme) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF0B0F14)).safeDrawingPadding()) {
-                    server?.let {
-                        DoorbellCall(
-                            api = app.api,
-                            server = it,
-                            stream = DEFAULT_DOORBELL_STREAM,
-                            onDismissRing = ::dismissRing,
-                            onClose = ::finish,
-                        )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(door?.let { Color(it.badge.argb) } ?: VideoScheme.background)
+                        .safeDrawingPadding(),
+                ) {
+                    door?.let {
+                        key(it.key) {
+                            DoorbellCall(
+                                api = app.api,
+                                door = it,
+                                stream = DEFAULT_DOORBELL_STREAM,
+                                allDoors = doors,
+                                onAttend = { other -> requested = other.key },
+                                // Another door still ringing takes the screen; otherwise
+                                // closing leaves the user where they were, at the lock.
+                                onClose = {
+                                    val next = Ringing.state.value.doors.firstOrNull { base -> base != it.key }
+                                    if (next != null) requested = next else finish()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -66,10 +82,6 @@ class CallActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         requested = intent.getStringExtra(EXTRA_SERVER)
-    }
-
-    private fun dismissRing() {
-        startService(Intent(this, CallService::class.java).setAction(CallService.ACTION_DISMISS))
     }
 
     companion object {
