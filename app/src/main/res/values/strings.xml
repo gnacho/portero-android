@@ -3,11 +3,13 @@
     <string name="app_name">Portero</string>
     <string name="channel_call">Llamada del portero</string>
     <string name="channel_service">Portero conectado</string>
+    <string name="quiet_title">Ocultar el aviso de escucha</string>
+    <string name="quiet_hint">Android obliga a mostrar un aviso mientras portero escucha al timbre. Desactiva el canal «Portero conectado» y desaparece; el timbre sigue sonando.</string>
+    <string name="channel_trouble">Problemas de conexión</string>
     <string name="channel_alerts">Avisos del portero</string>
     <string name="call_ringing">Llaman a la puerta</string>
     <string name="call_answer">Contestar</string>
     <string name="call_reject">Rechazar</string>
-    <string name="service_listening">Escuchando los videoporteros</string>
     <string name="setup_title">Para que el timbre suene</string>
     <string name="setup_intro">portero no usa la nube de Hikvision: el móvil escucha al portero de casa todo el rato. Para eso Android tiene que dejarle. Revisa lo que está en naranja.</string>
     <string name="setup_ready">Todo listo: el móvil sonará cuando llamen al timbre.</string>
