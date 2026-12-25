@@ -57,7 +57,6 @@
     <string name="activity_card_rejected_of">Tarjeta rechazada: %1$s</string>
     <string name="activity_motion">Movimiento</string>
     <string name="activity_person">Persona</string>
-    <string name="action_close">Cerrar</string>
     <string name="action_back">Volver</string>
     <string name="action_save">Guardar</string>
     <string name="action_cancel">Cancelar</string>
@@ -194,7 +193,6 @@
     <string name="settings_my_doors">Mis puertas</string>
     <string name="settings_add_door">Añadir una puerta</string>
     <string name="settings_add_door_hint">Con la dirección y el token de su servidor</string>
-    <string name="settings_app_section">Aplicación</string>
     <string name="settings_may_not_ring">Este móvil podría no sonar</string>
     <plurals name="settings_missing">
         <item quantity="one">Falta %1$d ajuste de Android</item>
@@ -232,4 +230,23 @@
     <string name="cap_history">Historial de entradas</string>
     <string name="cap_motion">Detección de movimiento</string>
     <string name="cap_cards">Personas y tarjetas</string>
+    <string name="settings_general_section">General</string>
+    <string name="settings_update_on_start">Buscar actualizaciones al abrir</string>
+    <string name="settings_update_on_start_hint">Pregunta a GitHub si hay una versión nueva cada vez que abres la app</string>
+    <string name="settings_about_section">Acerca de</string>
+    <string name="settings_version">Versión</string>
+    <string name="settings_version_value">%1$s (%2$d)</string>
+    <string name="settings_source">Código fuente</string>
+    <string name="settings_source_hint">github.com/gnacho/portero-android</string>
+    <string name="settings_report_bug">Informar de un fallo</string>
+    <string name="settings_report_bug_hint">Abre una incidencia en GitHub</string>
+    <string name="settings_licence">Licencia</string>
+    <string name="settings_licence_hint">Software libre, AGPL-3.0</string>
+    <string name="accent_title">Color de acento</string>
+    <string name="accent_slate">Pizarra</string>
+    <string name="accent_system">Del fondo de pantalla</string>
+    <string name="accent_blue">Azul</string>
+    <string name="accent_green">Verde</string>
+    <string name="accent_orange">Naranja</string>
+    <string name="accent_purple">Morado</string>
 </resources>

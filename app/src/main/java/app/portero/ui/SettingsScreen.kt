@@ -74,6 +74,30 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import app.portero.data.SetupStatus
+import android.net.Uri
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import app.portero.BuildConfig
+import app.portero.ui.theme.Accent
+import app.portero.ui.theme.accented
+import app.portero.ui.theme.baseScheme
 
 @Composable
 fun SettingsScreen(
@@ -87,6 +111,10 @@ fun SettingsScreen(
     setupStatus: SetupStatus? = null,
     appearance: Appearance = Appearance.SYSTEM,
     onAppearance: (Appearance) -> Unit = {},
+    accent: Accent = Accent.SLATE,
+    onAccent: (Accent) -> Unit = {},
+    updateOnStart: Boolean = true,
+    onUpdateOnStart: (Boolean) -> Unit = {},
     addNew: Boolean = false,
     onAddConsumed: () -> Unit = {},
     edit: Server? = null,
@@ -181,9 +209,15 @@ fun SettingsScreen(
         }
 
         item { SectionTitle(stringResource(R.string.appearance_title)) }
-        item { SectionCard { AppearanceRow(appearance, onAppearance) } }
+        item {
+            SectionCard {
+                AppearanceRow(appearance, onAppearance)
+                SectionDivider()
+                AccentRow(accent, onAccent)
+            }
+        }
 
-        item { SectionTitle(stringResource(R.string.settings_app_section)) }
+        item { SectionTitle(stringResource(R.string.settings_general_section)) }
         item {
             SectionCard {
                 OptionRow(
@@ -199,7 +233,34 @@ fun SettingsScreen(
                     },
                 )
                 SectionDivider()
+                OptionRow(
+                    icon = Icons.Filled.Autorenew,
+                    title = stringResource(R.string.settings_update_on_start),
+                    hint = stringResource(R.string.settings_update_on_start_hint),
+                    onClick = { onUpdateOnStart(!updateOnStart) },
+                    trailing = { Switch(checked = updateOnStart, onCheckedChange = onUpdateOnStart) },
+                )
+            }
+        }
+
+        item { SectionTitle(stringResource(R.string.settings_about_section)) }
+        item {
+            SectionCard {
+                OptionRow(
+                    icon = Icons.Filled.Info,
+                    title = stringResource(R.string.settings_version),
+                    hint = stringResource(R.string.settings_version_value, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    onClick = {},
+                    trailing = {},
+                )
+                SectionDivider()
                 UpdateRow(state = updateState, onCheck = onCheckUpdates, onShowUpdate = onShowUpdate)
+                SectionDivider()
+                LinkRow(Icons.Filled.Code, R.string.settings_source, R.string.settings_source_hint, "$REPO_URL")
+                SectionDivider()
+                LinkRow(Icons.Filled.BugReport, R.string.settings_report_bug, R.string.settings_report_bug_hint, "$REPO_URL/issues/new")
+                SectionDivider()
+                LinkRow(Icons.Filled.Gavel, R.string.settings_licence, R.string.settings_licence_hint, "$REPO_URL/blob/main/LICENSE")
             }
         }
     }
@@ -326,6 +387,81 @@ private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: (
             }
         }
     }
+}
+
+private const val REPO_URL = "https://github.com/gnacho/portero-android"
+
+/** A row that opens a web page; quiet if no browser is there to take it. */
+@Composable
+private fun LinkRow(icon: ImageVector, title: Int, hint: Int, url: String) {
+    val context = LocalContext.current
+    OptionRow(
+        icon = icon,
+        title = stringResource(title),
+        hint = stringResource(hint),
+        onClick = {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        },
+        trailing = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+    )
+}
+
+/** Colour dots for the accent; the wallpaper one only from Android 12. */
+@Composable
+private fun AccentRow(current: Accent, onPick: (Accent) -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val options = Accent.entries.filter { it != Accent.SYSTEM || Accent.systemAvailable }
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(stringResource(R.string.accent_title), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(accentLabel(current)),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            options.forEach { option ->
+                val color = accented(baseScheme(dark), option, dark).primary
+                val selected = option == current
+                val label = stringResource(accentLabel(option))
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                            shape = CircleShape,
+                        )
+                        .padding(if (selected) 5.dp else 2.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .semantics {
+                            contentDescription = label
+                            this.selected = selected
+                            role = Role.RadioButton
+                        }
+                        .clickable { onPick(option) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (option == Accent.SYSTEM) {
+                        Icon(Icons.Filled.Wallpaper, contentDescription = null, tint = accented(baseScheme(dark), option, dark).onPrimary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun accentLabel(accent: Accent): Int = when (accent) {
+    Accent.SLATE -> R.string.accent_slate
+    Accent.SYSTEM -> R.string.accent_system
+    Accent.BLUE -> R.string.accent_blue
+    Accent.GREEN -> R.string.accent_green
+    Accent.ORANGE -> R.string.accent_orange
+    Accent.PURPLE -> R.string.accent_purple
 }
 
 @Composable
