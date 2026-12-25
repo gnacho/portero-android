@@ -44,9 +44,9 @@ import app.portero.data.ShareLink
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import app.portero.service.CallService
-import app.portero.ui.CallScreen
 import app.portero.ui.CameraScreen
 import app.portero.ui.DeviceCard
+import app.portero.ui.DoorbellCall
 import app.portero.ui.HistoryScreen
 import app.portero.ui.PeopleScreen
 import app.portero.ui.HomeScreen
@@ -189,23 +189,13 @@ class MainActivity : ComponentActivity() {
                         )
 
                         callCard != null -> {
-                            // The tone keeps playing while the call screen waits,
-                            // like a phone call. It stops when the user answers or
-                            // rejects, or when the state stops being ringing. #12
                             val card = callCard!!
-                            val vm = remember(card.server) { CallViewModel(app.api, card.server) }
-                            val state by vm.state.collectAsStateWithLifecycle()
-                            CallScreen(
-                                url = card.server.hlsUrl(card.device.stream.ifBlank { "hikvision-doorbell" }),
-                                token = card.server.token,
-                                state = state,
-                                onAnswer = { dismissRing(); vm.answer() },
-                                onHangup = { dismissRing(); vm.hangup() },
-                                onBack = { dismissRing(); callCard = null },
-                                onOpenDoor = vm::openDoor,
-                                onToggleMic = vm::toggleMic,
-                                onKeepOpen = vm::keepOpenDoor,
-                                onResume = vm::resumeDoor,
+                            DoorbellCall(
+                                api = app.api,
+                                server = card.server,
+                                stream = card.device.stream,
+                                onDismissRing = ::dismissRing,
+                                onClose = { callCard = null },
                             )
                         }
 
