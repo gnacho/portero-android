@@ -54,6 +54,9 @@ class CallService : Service() {
     private val streams = mutableMapOf<String, Stream>()
 
     private data class Stream(val server: Server, val job: Job)
+
+    /** The single collector of the server list that keeps [streams] in sync. */
+    private var watcher: Job? = null
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -81,6 +84,7 @@ class CallService : Service() {
             },
         )
         vibrator = getSystemService(Vibrator::class.java)
+        ListenerWatchdog.schedule(this)
         if (!canUseFullScreenIntent()) {
             Log.w(TAG, "full-screen intent not allowed: the call screen will be a banner only")
         }
@@ -120,8 +124,14 @@ class CallService : Service() {
         Log.w(TAG, "onTimeout(startId=$startId, type=$fgsType): foreground time limit reached")
     }
 
+    /**
+     * Every start command lands here, including the watchdog every fifteen
+     * minutes and the dismiss action, so only the first one may start watching:
+     * a second collector would race the first over [streams].
+     */
     private fun connect() {
-        scope.launch {
+        if (watcher?.isActive == true) return
+        watcher = scope.launch {
             settingsRepo.servers.collect { servers ->
                 val wanted = servers.filter { it.configured }.associateBy { it.normalizedBase() }
                 (streams.keys - wanted.keys).forEach { streams.remove(it)?.job?.cancel() }

@@ -21,6 +21,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Warning
+import android.os.Build
+import app.portero.service.VendorAutostart
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -129,6 +132,9 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
+        if (VendorAutostart.targets(Build.MANUFACTURER).isNotEmpty()) {
+            BackgroundRow(onOpen = { VendorAutostart.open(context, Build.MANUFACTURER) })
+        }
         UpdateRow(
             state = updateState,
             onCheck = onCheckUpdates,
@@ -274,6 +280,36 @@ private fun ServerEditor(
  * "Check for updates": asks GitHub when nothing is known, and reopens the announcement when a
  * newer release was already found.
  */
+/**
+ * Shown only on vendors whose cleaners kill the listener despite the battery
+ * exemption. Opens the vendor screen where the app is allowed to stay running.
+ */
+@Composable
+private fun BackgroundRow(onOpen: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFE0A84F))
+        Spacer(Modifier.padding(horizontal = 6.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.background_title),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                stringResource(R.string.background_hint),
+                color = Color(0xFF93A1B3),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
 @Composable
 private fun UpdateRow(state: UpdateUiState, onCheck: () -> Unit, onShowUpdate: () -> Unit) {
     val release = state.update?.latest
