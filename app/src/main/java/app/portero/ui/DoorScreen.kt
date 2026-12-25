@@ -274,7 +274,7 @@ private fun LivePicture(door: Door, card: DeviceCard?) {
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
         if (card != null && stream.isNotBlank()) {
             ZoomableBox(Modifier.fillMaxSize()) {
-                PlayerSurface(url = door.server.hlsUrl(stream), token = door.server.token)
+                PlayerSurface(url = door.server.liveUrl(stream), token = door.server.token)
             }
             Text(
                 stringResource(R.string.door_live),

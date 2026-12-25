@@ -44,7 +44,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import app.portero.data.Device
 import app.portero.data.PorteroApi
@@ -71,7 +71,7 @@ fun CameraScreen(
         }
         if (device.stream.isNotBlank()) {
             ZoomableBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                PlayerSurface(url = server.hlsUrl(device.stream), token = server.token)
+                PlayerSurface(url = server.liveUrl(device.stream), token = server.token)
             }
         } else {
             val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null) {
@@ -151,16 +151,9 @@ fun PlayerSurface(url: String, token: String, modifier: Modifier = Modifier) {
         val dataSource = DefaultHttpDataSource.Factory()
             .setDefaultRequestProperties(mapOf("Authorization" to "Bearer $token"))
             .setAllowCrossProtocolRedirects(true)
-        val source = HlsMediaSource.Factory(dataSource)
-            .createMediaSource(
-                MediaItem.Builder()
-                    .setUri(url)
-                    .setMimeType(MimeTypes.APPLICATION_M3U8)
-                    .setLiveConfiguration(
-                        MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(1_200).build(),
-                    )
-                    .build(),
-            )
+        // Endless fragmented MP4: no live window, so nothing to fall behind.
+        val source = ProgressiveMediaSource.Factory(dataSource)
+            .createMediaSource(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.VIDEO_MP4).build())
         player.setMediaSource(source)
         player.prepare()
     }

@@ -66,7 +66,7 @@ fun DoorbellCall(
     CallScreen(
         title = door.title,
         badge = door.badge,
-        url = server.hlsUrl(stream.ifBlank { DEFAULT_DOORBELL_STREAM }),
+        url = server.liveUrl(stream.ifBlank { DEFAULT_DOORBELL_STREAM }),
         token = server.token,
         state = state,
         ringing = ringing,
