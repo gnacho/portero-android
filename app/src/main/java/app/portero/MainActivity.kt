@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import app.portero.ui.BadgePlate
 import app.portero.ui.Door
+import app.portero.ui.DoorScreen
+import app.portero.data.DoorBadge
 import app.portero.ui.theme.Appearance
 import app.portero.ui.theme.PorteroTheme
 import app.portero.ui.theme.VideoScheme
@@ -146,6 +148,8 @@ class MainActivity : ComponentActivity() {
             var error by remember { mutableStateOf<String?>(null) }
             var tab by rememberSaveable { mutableStateOf(Tab.DOORS) }
             var addDoor by remember { mutableStateOf(false) }
+            var editDoor by remember { mutableStateOf<Server?>(null) }
+            var doorKey by rememberSaveable { mutableStateOf<String?>(null) }
             var callCard by remember { mutableStateOf<DeviceCard?>(null) }
             var camera by remember { mutableStateOf<DeviceCard?>(null) }
             var activityServer by remember { mutableStateOf<String?>(null) }
@@ -195,9 +199,14 @@ class MainActivity : ComponentActivity() {
             }
 
             val doors = remember(servers, cards) { Door.group(servers, cards) }
+            val openDoor = doors.firstOrNull { it.key == doorKey }
+            // A call from a door that is not in the list yet still gets a plate.
+            fun doorOf(card: DeviceCard): Door =
+                doors.firstOrNull { it.key == card.server.normalizedBase() }
+                    ?: Door(card.server, DoorBadge.of(card.server, 0), card, emptyList())
             val onVideo = callCard != null || camera != null
             // A sub-screen covers the tabs; only the three main screens show the bar.
-            val atTabs = !onVideo && !showSetup && peopleServer == null && servers.any { it.configured }
+            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && servers.any { it.configured }
 
             PorteroTheme(Appearance.from(appearance)) {
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -215,7 +224,13 @@ class MainActivity : ComponentActivity() {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(if (onVideo) VideoScheme.background else MaterialTheme.colorScheme.background)
+                        .background(
+                            when {
+                                callCard != null -> Color(doorOf(callCard!!).badge.argb)
+                                onVideo -> VideoScheme.background
+                                else -> MaterialTheme.colorScheme.background
+                            },
+                        )
                         .safeDrawingPadding(),
                 ) {
                   Column(Modifier.fillMaxSize()) {
@@ -242,9 +257,10 @@ class MainActivity : ComponentActivity() {
                             val card = callCard!!
                             DoorbellCall(
                                 api = app.api,
-                                server = card.server,
+                                door = doorOf(card),
                                 stream = card.device.stream,
-                                onDismissRing = ::dismissRing,
+                                allDoors = doors,
+                                onAttend = { other -> other.doorbell?.let { callCard = it } },
                                 onClose = { callCard = null },
                             )
                         }
@@ -257,6 +273,25 @@ class MainActivity : ComponentActivity() {
                                 onBack = { camera = null },
                             )
                         }
+
+                        peopleServer == null && openDoor != null -> DoorScreen(
+                            api = app.api,
+                            door = openDoor!!,
+                            cacheDir = cacheDir,
+                            onBack = { doorKey = null },
+                            onSettings = {
+                                editDoor = openDoor!!.server
+                                doorKey = null
+                                tab = Tab.SETTINGS
+                            },
+                            onTalk = { callCard = it },
+                            onPeople = { peopleServer = openDoor!!.server },
+                            onActivity = {
+                                activityServer = openDoor!!.key
+                                doorKey = null
+                                tab = Tab.ACTIVITY
+                            },
+                        )
 
                         peopleServer != null -> PeopleScreen(
                             api = app.api,
@@ -297,6 +332,8 @@ class MainActivity : ComponentActivity() {
                             onAppearance = { scope.launch { app.settings.setAppearance(it.wire) } },
                             addNew = addDoor,
                             onAddConsumed = { addDoor = false },
+                            edit = editDoor,
+                            onEditConsumed = { editDoor = null },
                         )
 
                         tab == Tab.ACTIVITY -> {
@@ -330,7 +367,7 @@ class MainActivity : ComponentActivity() {
                             error = error,
                             cacheDir = cacheDir,
                             onOpen = { card ->
-                                if (card.device.doorbell) callCard = card else camera = card
+                                if (card.device.doorbell) doorKey = card.server.normalizedBase() else camera = card
                             },
                             onPeople = { peopleServer = it },
                             onAddDoor = { tab = Tab.SETTINGS; addDoor = true },
@@ -440,10 +477,6 @@ class MainActivity : ComponentActivity() {
 
     /** A server received through a shared link, waiting for the user to accept it. */
     private var sharedServer by mutableStateOf<Server?>(null)
-
-    private fun dismissRing() {
-        startService(Intent(this, CallService::class.java).setAction(CallService.ACTION_DISMISS))
-    }
 
     /** The three screens of the bottom bar. */
     private enum class Tab { DOORS, ACTIVITY, SETTINGS }

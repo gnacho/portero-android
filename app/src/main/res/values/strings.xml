@@ -8,6 +8,7 @@
     <string name="channel_trouble">Problemas de conexión</string>
     <string name="channel_alerts">Avisos del portero</string>
     <string name="call_ringing">Llaman a la puerta</string>
+    <string name="call_test_ringing">Prueba del timbre</string>
     <string name="call_answer">Contestar</string>
     <string name="call_reject">Rechazar</string>
     <string name="setup_title">Para que el timbre suene</string>
@@ -41,17 +42,9 @@
 
     <!-- Call screen -->
     <string name="call_hangup">Colgar</string>
-    <string name="call_open_door">Abrir</string>
-    <string name="call_keep_open">Mantener abierta</string>
-    <string name="call_resume">Reanudar</string>
-    <string name="history_title">Historial</string>
     <string name="history_empty">Sin eventos en el historial.</string>
     <string name="history_total">%1$d eventos en el timbre</string>
     <string name="history_error">No se pudo leer el historial</string>
-    <string name="call_video">Vídeo</string>
-    <string name="call_microphone">Micrófono</string>
-    <string name="call_mic_on">Hablando…</string>
-    <string name="call_mic_off">Micrófono apagado</string>
     <string name="action_close">Cerrar</string>
     <string name="action_back">Volver</string>
     <string name="action_save">Guardar</string>
@@ -91,14 +84,11 @@
     <string name="camera_zoom_hint">Pellizca para ampliar y arrastra para mover.</string>
 
     <!-- Home screen -->
-    <string name="home_devices">Dispositivos</string>
-    <string name="home_servers">Servidores</string>
     <string name="home_empty">No hay dispositivos. Abre los ajustes y añade un servidor.</string>
     <string name="home_add_server">Añadir servidor</string>
     <string name="home_no_doorbell">Aún no hay ningún videoportero</string>
 
     <!-- Settings screen -->
-    <string name="settings_servers">Servidores</string>
     <string name="settings_hint">Cada casa es un servidor: URL y token del dispositivo.</string>
     <string name="settings_add">Añadir</string>
     <string name="settings_delete">Borrar</string>
@@ -160,4 +150,25 @@
     <string name="appearance_system">Sistema</string>
     <string name="appearance_light">Claro</string>
     <string name="appearance_dark">Oscuro</string>
+    <string name="call_heading_ringing">Llaman en</string>
+    <string name="call_test_heading">Prueba: llaman en</string>
+    <string name="call_heading_talking">Hablando, %1$s</string>
+    <string name="call_listen_only">En esta puerta puedes oír, pero no hablar.</string>
+    <string name="call_listen">Escuchar</string>
+    <string name="call_heard">Te oyen</string>
+    <string name="call_muted">Silenciado</string>
+    <string name="call_also_ringing">También llaman en %1$s</string>
+    <string name="call_attend">Atender</string>
+    <string name="door_settings">Ajustes de la puerta</string>
+    <string name="door_talk">Hablar por el portero</string>
+    <string name="door_keep_open">Dejarla abierta</string>
+    <string name="door_keep_open_hint">Hasta que tú la cierres</string>
+    <string name="door_kept_open">Puerta abierta hasta que la cierres</string>
+    <string name="door_resumed">Puerta en control normal</string>
+    <string name="door_people_hint">Quién puede entrar y con qué tarjeta</string>
+    <string name="door_test_ring">Probar el timbre</string>
+    <string name="door_test_ring_hint">Haz que este móvil suene ahora</string>
+    <string name="door_latest">Lo último</string>
+    <string name="door_see_all">Ver todo</string>
+    <string name="door_live">En directo</string>
 </resources>

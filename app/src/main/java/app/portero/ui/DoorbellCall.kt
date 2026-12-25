@@ -5,50 +5,80 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.CallViewModel
 import app.portero.data.PorteroApi
-import app.portero.data.Server
+import app.portero.service.CallService
+import app.portero.service.Ringing
 
 /** go2rtc stream used when the server does not name one for the doorbell. */
 const val DEFAULT_DOORBELL_STREAM = "hikvision-doorbell"
 
 /**
- * The call screen wired to one server. Leaving it, by the button or by the
- * back gesture, turns the microphone off and stops asking the server.
+ * The call screen wired to one door. Leaving it, by a button or by the back
+ * gesture, silences this door, turns the microphone off and stops asking the
+ * server. Other doors that ring keep ringing.
  */
 @Composable
 fun DoorbellCall(
     api: PorteroApi,
-    server: Server,
+    door: Door,
     stream: String,
-    onDismissRing: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    allDoors: List<Door> = emptyList(),
+    onAttend: (Door) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val server = door.server
     val vm = remember(server) { CallViewModel(api, server) }
     DisposableEffect(vm) {
         onDispose { vm.close() }
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val ring by Ringing.state.collectAsStateWithLifecycle()
+    val simulated = door.key in ring.simulated
+    // The service hears the ring before the first poll of this screen does.
+    val ringing = state.ringing || door.key in ring.doors
+    val others = allDoors.filter { it.key != door.key && it.key in ring.doors }
+
+    val silence = { CallService.dismiss(context, server) }
     val close = {
-        onDismissRing()
+        silence()
         onClose()
     }
     BackHandler(onBack = close)
 
-    // The tone keeps playing while the call screen waits, like a phone call.
-    // It stops when the user answers or rejects, or when the state stops being
-    // ringing. #12
     CallScreen(
+        title = door.title,
+        badge = door.badge,
         url = server.hlsUrl(stream.ifBlank { DEFAULT_DOORBELL_STREAM }),
         token = server.token,
         state = state,
-        onAnswer = { onDismissRing(); vm.answer() },
-        onHangup = { onDismissRing(); vm.hangup() },
-        onBack = close,
-        onOpenDoor = vm::openDoor,
+        ringing = ringing,
+        simulated = simulated,
+        others = others,
+        onAttend = onAttend,
+        // A test ring has nobody at the door: answering or rejecting it only
+        // shows that the phone rings, the doorbell is never touched.
+        onAnswer = {
+            silence()
+            if (simulated) onClose() else vm.answer()
+        },
+        onReject = {
+            if (!simulated) vm.reject()
+            close()
+        },
+        onHangup = {
+            // Talking through the intercom without a call has nothing to hang up.
+            if (state.callState == "onCall") vm.hangup()
+            close()
+        },
         onToggleMic = vm::toggleMic,
-        onKeepOpen = vm::keepOpenDoor,
-        onResume = vm::resumeDoor,
+        onOpenDoor = vm::openDoor,
+        onClose = close,
+        modifier = modifier,
     )
 }

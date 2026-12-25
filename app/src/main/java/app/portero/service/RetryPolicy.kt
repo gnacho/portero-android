@@ -5,7 +5,7 @@ import app.portero.data.HttpStatusException
 /**
  * What to do after the event stream fails.
  *
- * Kept apart from the service, like [RingPolicy], because the rule is the part
+ * Kept apart from the service, like [RingBook], because the rule is the part
  * worth testing and the service around it needs a device to run.
  *
  * The loop used to reconnect every two seconds whatever had happened. Since the

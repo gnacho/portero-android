@@ -4,7 +4,7 @@ import app.portero.data.DoorbellAlert
 
 /**
  * Decides which doorbell alerts become a notification while the app is in the
- * background. Kept apart from the service, like [RingPolicy], so the rule can
+ * background. Kept apart from the service, like [RingBook], so the rule can
  * be tested without a device.
  *
  * Only what the owner did not cause is worth a notification: motion and person

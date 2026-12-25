@@ -80,6 +80,8 @@ fun SettingsScreen(
     onAppearance: (Appearance) -> Unit = {},
     addNew: Boolean = false,
     onAddConsumed: () -> Unit = {},
+    edit: Server? = null,
+    onEditConsumed: () -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<Server?>(null) }
     // The "+" on the doors screen lands here straight in the add form.
@@ -87,6 +89,13 @@ fun SettingsScreen(
         if (addNew) {
             editing = Server()
             onAddConsumed()
+        }
+    }
+    // The settings button of a door opens its editor directly.
+    LaunchedEffect(edit) {
+        if (edit != null) {
+            editing = edit
+            onEditConsumed()
         }
     }
     val context = LocalContext.current
