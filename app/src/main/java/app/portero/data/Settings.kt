@@ -1,7 +1,9 @@
 package app.portero.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -113,4 +115,28 @@ class SettingsRepository(private val context: Context) {
     }
 
     private suspend fun serversSnapshot(): List<Server> = servers.first()
+
+    /**
+     * Revision of the setup checklist the user already went through. A revision
+     * rather than a flag so the checklist shows once more after an upgrade that
+     * adds a step, and not on every upgrade. 0 means never seen.
+     */
+    val setupSeenRevision: Flow<Int> = context.settingsStore.data.map { it[setupSeenKey] ?: 0 }
+
+    suspend fun markSetupSeen(revision: Int) {
+        context.settingsStore.edit { it[setupSeenKey] = revision }
+    }
+
+    /** The vendor launch switch cannot be read, so the user's word is stored. */
+    val vendorAutostartConfirmed: Flow<Boolean> =
+        context.settingsStore.data.map { it[vendorConfirmedKey] ?: false }
+
+    suspend fun setVendorAutostartConfirmed(confirmed: Boolean) {
+        context.settingsStore.edit { it[vendorConfirmedKey] = confirmed }
+    }
+
+    private companion object {
+        val setupSeenKey = intPreferencesKey("setup_seen_version")
+        val vendorConfirmedKey = booleanPreferencesKey("vendor_autostart_confirmed")
+    }
 }

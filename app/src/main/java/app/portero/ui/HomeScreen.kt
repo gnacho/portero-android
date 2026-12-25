@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +66,8 @@ fun HomeScreen(
     onPeople: (Server) -> Unit,
     onSettings: () -> Unit,
     onRefresh: () -> Unit,
+    setupWarning: Boolean = false,
+    onSetup: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -79,6 +83,27 @@ fun HomeScreen(
             )
             IconButton(onClick = onSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.home_servers), tint = Color.White)
+            }
+        }
+
+        // Something the phone needs to ring is missing: say so where it is seen.
+        if (setupWarning) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .background(Color(0x33E0A84F))
+                    .clickable(onClick = onSetup)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFE0A84F))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.setup_home_warning),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
 

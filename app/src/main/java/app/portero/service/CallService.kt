@@ -463,7 +463,7 @@ class CallService : Service() {
     companion object {
         private const val TAG = "CallService"
         private const val LEGACY_CHANNEL_CALL = "incoming_call"
-        private const val CHANNEL_CALL = "incoming_call_v2"
+        const val CHANNEL_CALL = "incoming_call_v2"
         private const val CHANNEL_SERVICE = "service"
         private const val CHANNEL_ALERTS = "doorbell_alerts"
         private const val ALERT_NOTIFICATION_BASE = 1_000
