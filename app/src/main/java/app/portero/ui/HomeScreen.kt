@@ -2,6 +2,7 @@ package app.portero.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,18 +24,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,12 +63,16 @@ import androidx.compose.ui.unit.dp
 import app.portero.R
 import app.portero.data.CallAction
 import app.portero.data.CallEvent
+import app.portero.data.Capabilities
+import app.portero.data.DoorCapabilities
+import app.portero.data.HttpStatusException
 import app.portero.data.Device
 import app.portero.data.DoorBadge
 import app.portero.data.PorteroApi
 import app.portero.data.Server
 import app.portero.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -106,6 +117,7 @@ fun HomeScreen(
     onOpen: (DeviceCard) -> Unit,
     onPeople: (Server) -> Unit,
     onAddDoor: () -> Unit,
+    onTalk: (DeviceCard) -> Unit = onOpen,
     onRefresh: () -> Unit,
     setupWarning: Boolean = false,
     onSetup: () -> Unit = {},
@@ -170,7 +182,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(vertical = 12.dp),
                     ) {
                         items(doors, key = { it.key }) { door ->
-                            DoorTile(door, api, cacheDir, snackbar, onOpen, onPeople)
+                            DoorTile(door, api, cacheDir, snackbar, onOpen, onPeople, onTalk)
                         }
                         val cameras = doors.flatMap { door -> door.cameras.map { door to it } }
                         if (cameras.isNotEmpty()) {
@@ -217,7 +229,7 @@ fun BadgePlate(badge: DoorBadge, modifier: Modifier = Modifier) {
     }
 }
 
-internal data class Snapshot(val bitmap: Bitmap, val takenAt: Long)
+data class Snapshot(val bitmap: Bitmap, val takenAt: Long)
 
 @Composable
 private fun DoorTile(
@@ -227,8 +239,10 @@ private fun DoorTile(
     snackbar: SnackbarHostState,
     onOpen: (DeviceCard) -> Unit,
     onPeople: (Server) -> Unit,
+    onTalk: (DeviceCard) -> Unit,
 ) {
     val resources = LocalResources.current
+    val caps = Capabilities.of(door.server)
     val scope = rememberCoroutineScope()
     var opening by remember { mutableStateOf(false) }
     var stateReload by remember { mutableIntStateOf(0) }
@@ -253,7 +267,8 @@ private fun DoorTile(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .background(Color.Black)
-                .clickable(enabled = door.doorbell != null) { door.doorbell?.let(onOpen) },
+                // The picture is the door: tapping it is how you talk to it.
+                .clickable(enabled = door.doorbell != null) { door.doorbell?.let(onTalk) },
             contentAlignment = Alignment.Center,
         ) {
             val shot = snapshot
@@ -280,7 +295,13 @@ private fun DoorTile(
             }
         }
 
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = door.doorbell != null) { door.doorbell?.let(onOpen) }
+                .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             BadgePlate(door.badge)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -300,38 +321,103 @@ private fun DoorTile(
                     Icon(Icons.Filled.ManageAccounts, stringResource(R.string.people_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        }
-
-        SwipeToOpen(
-            label = stringResource(if (opening) R.string.door_opening else R.string.door_swipe),
-            color = doorColor,
-            busy = opening,
-            enabled = door.doorbell != null,
-            modifier = Modifier.padding(14.dp),
-            onOpen = {
-                opening = true
-                scope.launch {
-                    val result = runCatching { withContext(Dispatchers.IO) { api.action(door.server, CallAction.OPEN) } }
-                    opening = false
-                    stateReload += 1
-                    snackbar.showSnackbar(
-                        result.fold(
-                            onSuccess = { resources.getString(R.string.door_opened, door.title) },
-                            onFailure = { resources.getString(R.string.door_open_failed, it.message?.lineSequence()?.firstOrNull().orEmpty()) },
-                        ),
-                    )
+            if (door.doorbell != null && caps.has(DoorCapabilities.OPEN)) {
+                OpenButton(color = doorColor, busy = opening) {
+                    opening = true
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.IO) { api.action(door.server, CallAction.OPEN) } }
+                        opening = false
+                        stateReload += 1
+                        val asleep = caps.sleeps && (result.exceptionOrNull() as? HttpStatusException)?.code == 409
+                        if (asleep) {
+                            // A sleeping Wi-Box: offer to leave the open requested.
+                            val answer = snackbar.showSnackbar(
+                                resources.getString(R.string.door_is_asleep, door.title),
+                                actionLabel = resources.getString(R.string.door_open_when_awake),
+                                withDismissAction = true,
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (answer == SnackbarResult.ActionPerformed) {
+                                val later = runCatching { withContext(Dispatchers.IO) { api.action(door.server, CallAction.OPEN_WHEN_AWAKE) } }
+                                stateReload += 1
+                                snackbar.showSnackbar(
+                                    later.fold(
+                                        onSuccess = { resources.getString(R.string.door_will_open) },
+                                        onFailure = { resources.getString(R.string.door_open_failed, it.message?.lineSequence()?.firstOrNull().orEmpty()) },
+                                    ),
+                                )
+                            }
+                            return@launch
+                        }
+                        snackbar.showSnackbar(
+                            result.fold(
+                                onSuccess = { resources.getString(R.string.door_opened, door.title) },
+                                onFailure = { resources.getString(R.string.door_open_failed, it.message?.lineSequence()?.firstOrNull().orEmpty()) },
+                            ),
+                        )
+                    }
                 }
-            },
-        )
+            }
+        }
+    }
+}
+
+/** How long the armed "¿Abrir?" waits for the second tap before it gives up. */
+private const val OPEN_ARMED_MS = 4_000L
+
+/**
+ * Opening takes two taps: the first arms the button ("¿Abrir?"), the second
+ * opens. One stray tap on the home screen never opens a door.
+ */
+@Composable
+private fun OpenButton(color: Color, busy: Boolean, onOpen: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(OPEN_ARMED_MS)
+            armed = false
+        }
+    }
+    val label = when {
+        busy -> R.string.door_opening
+        armed -> R.string.door_open_confirm
+        else -> R.string.door_open_button
+    }
+    Button(
+        onClick = {
+            if (armed) {
+                armed = false
+                onOpen()
+            } else {
+                armed = true
+            }
+        },
+        enabled = !busy,
+        shape = RoundedCornerShape(14.dp),
+        colors = if (armed) {
+            ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)
+        } else {
+            ButtonDefaults.outlinedButtonColors(contentColor = color)
+        },
+        border = if (armed) null else BorderStroke(1.5.dp, color),
+        modifier = Modifier.height(44.dp),
+    ) {
+        Icon(Icons.Filled.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(label), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 @Composable
 internal fun doorState(state: CallEvent?): Pair<String, Color> {
     val door = state?.door
+    val wibox = state?.wibox
     return when {
         state == null -> stringResource(R.string.door_unknown) to MaterialTheme.colorScheme.onSurfaceVariant
         !state.online -> stringResource(R.string.door_offline) to MaterialTheme.colorScheme.error
+        wibox?.opening == true -> stringResource(R.string.door_opening_when_awake) to Tone.open
+        wibox != null && wibox.awake -> stringResource(R.string.door_awake) to Tone.ok
+        wibox != null -> stringResource(R.string.door_asleep) to MaterialTheme.colorScheme.onSurfaceVariant
         door?.alwaysOpen == true -> stringResource(R.string.door_always_open) to Tone.open
         door?.isOpen == true -> stringResource(R.string.door_is_open) to Tone.open
         else -> stringResource(R.string.door_closed) to Tone.ok
@@ -362,11 +448,15 @@ private fun CameraRow(door: Door, card: DeviceCard, onClick: () -> Unit) {
 /** Fresh snapshot when the backend answers, otherwise the last cached one with its time. */
 internal fun loadSnapshot(api: PorteroApi, server: Server, device: Device, cacheDir: File): Snapshot? {
     val cached = File(cacheDir, "snap-${server.normalizedBase().hashCode()}-${device.id}.jpg")
-    val fresh = runCatching { api.snapshot(server, device.id) }.getOrNull()
+    val fresh = runCatching { api.snapshotTaken(server, device.id) }.getOrNull()
     val (bytes, at) = when {
         fresh != null -> {
-            runCatching { cached.writeBytes(fresh) }
-            fresh to System.currentTimeMillis()
+            val taken = fresh.second ?: System.currentTimeMillis()
+            runCatching {
+                cached.writeBytes(fresh.first)
+                cached.setLastModified(taken)
+            }
+            fresh.first to taken
         }
         cached.exists() -> cached.readBytes() to cached.lastModified()
         else -> return null

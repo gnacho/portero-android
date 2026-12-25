@@ -73,14 +73,21 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
         }
     }
 
-    fun snapshot(server: Server, deviceId: String): ByteArray {
+    fun snapshot(server: Server, deviceId: String): ByteArray = snapshotTaken(server, deviceId).first
+
+    /**
+     * The picture and when it was taken, if the server says (`X-Image-At`, a
+     * Wi-Box door serves the last real picture it kept). Null means just now.
+     */
+    fun snapshotTaken(server: Server, deviceId: String): Pair<ByteArray, Long?> {
         val request = Request.Builder()
             .url(server.snapshotUrl(deviceId))
             .header("Authorization", "Bearer ${server.token}")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException.from(response)
-            return response.body.bytes()
+            val at = response.header("X-Image-At")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+            return response.body.bytes() to at
         }
     }
 

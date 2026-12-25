@@ -1,6 +1,7 @@
 package app.portero.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.Button
@@ -43,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -53,7 +56,11 @@ import androidx.compose.ui.unit.dp
 import app.portero.R
 import app.portero.data.DoorBadge
 import app.portero.data.DoorStatus
+import app.portero.data.WiboxState
 import kotlinx.coroutines.delay
+import java.text.DateFormat
+import java.time.Instant
+import java.util.Date
 
 data class CallUiState(
     val callState: String = "unknown",
@@ -63,6 +70,9 @@ data class CallUiState(
     val message: String? = null,
     val door: DoorStatus? = null,
     val lastAlert: String? = null,
+    val wibox: WiboxState? = null,
+    /** Wi-Box: the last open was refused because the doorbell sleeps. */
+    val asleep: Boolean = false,
 )
 
 /** Door mode and contact as one line; null when the device sends no door data. */
@@ -117,8 +127,14 @@ fun CallScreen(
     canTalk: Boolean = true,
     others: List<Door> = emptyList(),
     onAttend: (Door) -> Unit = {},
+    sleeps: Boolean = false,
+    still: Snapshot? = null,
+    onOpenWhenAwake: () -> Unit = {},
 ) {
     val color = Color(badge.argb)
+    // Live video wakes a sleeping door, which takes minutes and keeps it busy:
+    // that waits for a tap instead of starting on its own.
+    var watching by remember { mutableStateOf(!sleeps) }
     val talking = !ringing && (state.microphone || state.callState == "onCall")
     var since by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(talking) { since = if (talking) System.currentTimeMillis() else null }
@@ -139,9 +155,12 @@ fun CallScreen(
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 16.dp, bottom = 20.dp),
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.Top)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
+            }
             BigPlate(badge)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -165,25 +184,44 @@ fun CallScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onClose, modifier = Modifier.align(Alignment.Top)) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close), tint = Color.White)
-            }
         }
 
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-            ZoomableBox(Modifier.fillMaxSize()) {
-                PlayerSurface(url = url, token = token)
+            if (watching) {
+                ZoomableBox(Modifier.fillMaxSize()) {
+                    PlayerSurface(url = url, token = token)
+                }
+            } else {
+                StillWithLive(still, onLive = { watching = true })
             }
         }
 
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            val wibox = state.wibox
             val lines = listOfNotNull(
                 state.message,
                 doorLabel(state.door),
                 state.lastAlert,
+                wibox?.let { lastOpenLine(it) },
+                if (sleeps && watching && wibox?.live != true) stringResource(R.string.call_waking) else null,
+                if (wibox?.opening == true) stringResource(R.string.door_will_open) else null,
             )
             lines.forEach {
                 Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
+            }
+            if (state.asleep && wibox?.opening != true) {
+                Text(
+                    stringResource(R.string.call_asleep_hint),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Button(
+                    onClick = onOpenWhenAwake,
+                    enabled = !state.busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) { Text(stringResource(R.string.door_open_when_awake), fontWeight = FontWeight.SemiBold) }
             }
             if (!canTalk) {
                 Text(
@@ -236,6 +274,52 @@ fun CallScreen(
                 CallButton(stringResource(R.string.call_hangup), Icons.Filled.CallEnd, Reject, Color.White, true, onHangup, Modifier.weight(1f))
             }
         }
+    }
+}
+
+/** Local clock time of a server timestamp, or null when it does not parse. */
+internal fun clockOf(iso: String): String? = runCatching {
+    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date.from(Instant.parse(iso)))
+}.getOrNull()
+
+@Composable
+private fun lastOpenLine(wibox: WiboxState): String? {
+    val open = wibox.lastOpen ?: return null
+    val at = clockOf(open.at) ?: return null
+    return if (open.ok) {
+        stringResource(R.string.call_last_open_ok, at)
+    } else {
+        stringResource(R.string.call_last_open_failed, at, open.error)
+    }
+}
+
+/** The last picture with its time, and the button that starts live video. */
+@Composable
+private fun StillWithLive(still: Snapshot?, onLive: () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (still != null) {
+            Image(
+                bitmap = still.bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Text(
+                stringResource(R.string.door_image_at, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(still.takenAt))),
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        Button(
+            onClick = onLive,
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
+        ) { Text(stringResource(R.string.call_live), fontWeight = FontWeight.SemiBold) }
     }
 }
 

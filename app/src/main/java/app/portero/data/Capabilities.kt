@@ -22,9 +22,13 @@ data class DoorCapabilities(
     val hasMotion: Boolean get() = has(MOTION)
     val hasCards: Boolean get() = has(CARDS)
 
+    /** The door sleeps (Wi-Box): open may answer "asleep" and live video wakes it first. */
+    val sleeps: Boolean get() = has(WAKE)
+
     companion object {
         const val TYPE_HIKVISION = "hikvision"
         const val TYPE_HOME_ASSISTANT = "home_assistant"
+        const val TYPE_FERMAX_WIBOX = "fermax_wibox"
 
         const val RING = "ring"
         const val OPEN = "open"
@@ -37,6 +41,7 @@ data class DoorCapabilities(
         const val HISTORY = "history"
         const val MOTION = "motion"
         const val CARDS = "cards"
+        const val WAKE = "wake"
 
         /** In the order the door settings list them. */
         val ALL = listOf(RING, OPEN, DOOR_STATE, KEEP_OPEN, VIDEO, LISTEN, TALK, ANSWER, HISTORY, MOTION, CARDS)

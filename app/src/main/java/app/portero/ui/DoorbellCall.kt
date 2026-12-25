@@ -4,14 +4,18 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.CallViewModel
+import app.portero.data.Capabilities
 import app.portero.data.PorteroApi
 import app.portero.service.CallService
 import app.portero.service.Ringing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** go2rtc stream used when the server does not name one for the doorbell. */
 const val DEFAULT_DOORBELL_STREAM = "hikvision-doorbell"
@@ -33,7 +37,15 @@ fun DoorbellCall(
 ) {
     val context = LocalContext.current
     val server = door.server
-    val vm = remember(server) { CallViewModel(api, server) }
+    val caps = Capabilities.of(server)
+    val vm = remember(server) { CallViewModel(api, server, sleeps = caps.sleeps) }
+    // A door that sleeps starts on its last picture, not on live video.
+    val still by produceState<Snapshot?>(null, door.key, caps.sleeps) {
+        val device = door.doorbell?.device
+        if (caps.sleeps && device != null) {
+            value = withContext(Dispatchers.IO) { loadSnapshot(api, server, device, context.cacheDir) }
+        }
+    }
     DisposableEffect(vm) {
         onDispose { vm.close() }
     }
@@ -79,6 +91,10 @@ fun DoorbellCall(
         onToggleMic = vm::toggleMic,
         onOpenDoor = vm::openDoor,
         onClose = close,
+        canTalk = caps.canTalk,
+        sleeps = caps.sleeps,
+        still = still,
+        onOpenWhenAwake = vm::openWhenAwake,
         modifier = modifier,
     )
 }

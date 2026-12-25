@@ -22,6 +22,8 @@ import okhttp3.Call
 class CallViewModel(
     private val api: PorteroApi,
     private val server: Server,
+    /** The door sleeps (Wi-Box): a refused open means asleep, not a busy channel. */
+    private val sleeps: Boolean = false,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CallUiState())
@@ -76,6 +78,9 @@ class CallViewModel(
                         callState = event.call,
                         ringing = event.ringing,
                         door = event.door,
+                        wibox = event.wibox,
+                        // Awake again, or already waiting: the offer is moot.
+                        asleep = _state.value.asleep && event.wibox?.awake != true && event.wibox?.opening != true,
                     )
                     // Only end the microphone when a call that was active finishes.
                     // Talking while idle is allowed: it is the intercom.
@@ -152,7 +157,14 @@ class CallViewModel(
         action(CallAction.REJECT)
     }
 
-    fun openDoor() = action(CallAction.OPEN)
+    fun openDoor() = action(CallAction.OPEN, onFailure = { error ->
+        if (sleeps && (error as? HttpStatusException)?.code == 409) {
+            _state.value = _state.value.copy(asleep = true)
+        }
+    })
+
+    /** Wi-Box: leave the open requested; the server opens when the doorbell wakes. */
+    fun openWhenAwake() = action(CallAction.OPEN_WHEN_AWAKE, success = "Se abrirá en cuanto despierte")
 
     fun keepOpenDoor() = action(CallAction.ALWAYS_OPEN, success = "Puerta abierta hasta reanudar")
 
@@ -160,14 +172,15 @@ class CallViewModel(
 
     fun closeDoor() = action(CallAction.CLOSE)
 
-    private fun action(action: CallAction, success: String? = null, onFailure: () -> Unit = {}) {
+    private fun action(action: CallAction, success: String? = null, onFailure: (Throwable) -> Unit = {}) {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, message = null)
         viewModelScope.launch {
             val error = runCatching {
                 withContext(Dispatchers.IO) { api.action(server, action) }
             }.exceptionOrNull()
-            if (error != null) onFailure()
+            if (error != null) onFailure(error)
+            if (error == null && action == CallAction.OPEN_WHEN_AWAKE) _state.value = _state.value.copy(asleep = false)
             _state.value = _state.value.copy(
                 busy = false,
                 message = when {
@@ -192,6 +205,8 @@ class CallViewModel(
             // The server distinguishes these on purpose, and a bare number
             // explains nothing: 409 is somebody else on the intercom, which is
             // a wait, and 401 is a settings problem, which is not.
+            sleeps && status?.code == 409 -> "El portero está dormido"
+            sleeps && status?.code == 429 -> "Se acaba de abrir: espera unos segundos"
             status?.isChannelBusy == true -> "Ya hay alguien hablando por el portero"
             status?.isAuthFailure == true -> "El servidor ha rechazado el token: revísalo en los ajustes"
             status?.isThrottled == true -> "El servidor ha bloqueado este teléfono un rato por intentos fallidos"

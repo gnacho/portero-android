@@ -150,6 +150,19 @@
     <string name="door_offline">Sin conexión con el portero</string>
     <string name="door_unknown">Comprobando…</string>
     <string name="door_image_at">Imagen de las %1$s</string>
+    <string name="door_open_button">Abrir</string>
+    <string name="door_open_confirm">¿Abrir?</string>
+    <string name="door_asleep">Dormido</string>
+    <string name="door_awake">Despierto</string>
+    <string name="door_opening_when_awake">Abrirá al despertar</string>
+    <string name="door_is_asleep">%1$s está dormido</string>
+    <string name="door_open_when_awake">Abrir al despertar</string>
+    <string name="door_will_open">Se abrirá en cuanto despierte (puede tardar unos minutos)</string>
+    <string name="call_live">Ver en directo</string>
+    <string name="call_waking">Despertando el portero… puede tardar un par de minutos</string>
+    <string name="call_asleep_hint">Puedes dejarla pedida: se abrirá en cuanto despierte.</string>
+    <string name="call_last_open_ok">Última apertura: %1$s</string>
+    <string name="call_last_open_failed">Última apertura fallida (%1$s): %2$s</string>
     <string name="nav_doors">Puertas</string>
     <string name="nav_activity">Actividad</string>
     <string name="nav_settings">Ajustes</string>
@@ -207,6 +220,7 @@
     <string name="settings_remove_confirm">¿Quitar %1$s de este móvil? El portero no cambia.</string>
     <string name="type_hikvision">Hikvision</string>
     <string name="type_home_assistant">Home Assistant</string>
+    <string name="type_fermax_wibox">Fermax Wi-Box</string>
     <string name="cap_ring">Avisar cuando llaman</string>
     <string name="cap_open">Abrir la puerta</string>
     <string name="cap_door_state">Saber si está abierta</string>
