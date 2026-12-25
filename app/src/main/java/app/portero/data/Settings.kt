@@ -163,7 +163,23 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { it[appearanceKey] = wire }
     }
 
+    /** Accent colour: "slate" (default), "system", "blue", "green", "orange" or "purple". */
+    val accent: Flow<String> = context.settingsStore.data.map { it[accentKey] ?: "slate" }
+
+    suspend fun setAccent(wire: String) {
+        context.settingsStore.edit { it[accentKey] = wire }
+    }
+
+    /** Ask GitHub for a newer release when the app starts. On by default. */
+    val updateCheckOnStart: Flow<Boolean> = context.settingsStore.data.map { it[updateOnStartKey] ?: true }
+
+    suspend fun setUpdateCheckOnStart(on: Boolean) {
+        context.settingsStore.edit { it[updateOnStartKey] = on }
+    }
+
     private companion object {
+        val accentKey = stringPreferencesKey("accent")
+        val updateOnStartKey = booleanPreferencesKey("update_check_on_start")
         val appearanceKey = stringPreferencesKey("appearance")
         val setupSeenKey = intPreferencesKey("setup_seen_version")
         val vendorConfirmedKey = booleanPreferencesKey("vendor_autostart_confirmed")

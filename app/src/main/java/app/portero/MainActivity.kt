@@ -23,6 +23,7 @@ import app.portero.ui.BadgePlate
 import app.portero.ui.Door
 import app.portero.ui.DoorScreen
 import app.portero.data.DoorBadge
+import app.portero.ui.theme.Accent
 import app.portero.ui.theme.Appearance
 import app.portero.ui.theme.PorteroTheme
 import app.portero.ui.theme.VideoScheme
@@ -159,6 +160,8 @@ class MainActivity : ComponentActivity() {
             var reload by remember { mutableStateOf(0) }
             var showSetup by remember { mutableStateOf(false) }
             val appearance by app.settings.appearance.collectAsStateWithLifecycle(initialValue = "system")
+            val accent by app.settings.accent.collectAsStateWithLifecycle(initialValue = "slate")
+            val updateOnStart by app.settings.updateCheckOnStart.collectAsStateWithLifecycle(initialValue = true)
 
             val updateState by updateViewModel.state.collectAsStateWithLifecycle()
 
@@ -174,7 +177,7 @@ class MainActivity : ComponentActivity() {
 
             // Announce a newer release on start (at most once a day). The dialog itself only
             // shows over the resting home screen, never over a ringing or active call.
-            LaunchedEffect(Unit) { updateViewModel.checkOnStart() }
+            LaunchedEffect(Unit) { if (app.settings.updateCheckOnStart.first()) updateViewModel.checkOnStart() }
             LaunchedEffect(updateState.message) {
                 val message = updateState.message ?: return@LaunchedEffect
                 val text = when (message) {
@@ -212,9 +215,9 @@ class MainActivity : ComponentActivity() {
                     ?: Door(card.server, DoorBadge.of(card.server, 0), card, emptyList())
             val onVideo = callCard != null || camera != null
             // A sub-screen covers the tabs; only the three main screens show the bar.
-            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && !(tab == Tab.SETTINGS && doorForm) && servers.any { it.configured }
+            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && !(tab == Tab.SETTINGS && doorForm)
 
-            PorteroTheme(Appearance.from(appearance)) {
+            PorteroTheme(Appearance.from(appearance), Accent.from(accent)) {
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 val view = LocalView.current
                 SideEffect {
@@ -307,7 +310,7 @@ class MainActivity : ComponentActivity() {
 
                         // Without this branch offering a way in, a clean install
                         // could never reach the settings screen. See issue #8.
-                        servers.none { it.configured } && tab != Tab.SETTINGS -> Column(
+                        servers.none { it.configured } && tab == Tab.DOORS -> Column(
                             Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
@@ -321,8 +324,8 @@ class MainActivity : ComponentActivity() {
 
                         tab == Tab.SETTINGS -> SettingsScreen(
                             servers = servers,
-                            // On a clean install there are no tabs to go back to yet.
-                            onBack = if (servers.none { it.configured }) ({ tab = Tab.DOORS }) else null,
+                            // The tab bar is always there now, also on a clean install (#63).
+                            onBack = null,
                             onChanged = {
                                 scope.launch {
                                     servers = app.settings.servers.first()
@@ -337,6 +340,10 @@ class MainActivity : ComponentActivity() {
                             setupStatus = setupStatus,
                             appearance = Appearance.from(appearance),
                             onAppearance = { scope.launch { app.settings.setAppearance(it.wire) } },
+                            accent = Accent.from(accent),
+                            onAccent = { scope.launch { app.settings.setAccent(it.wire) } },
+                            updateOnStart = updateOnStart,
+                            onUpdateOnStart = { on -> scope.launch { app.settings.setUpdateCheckOnStart(on) } },
                             addNew = addDoor,
                             onAddConsumed = { addDoor = false },
                             edit = editDoor,
