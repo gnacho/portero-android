@@ -1,6 +1,16 @@
 package app.portero.ui
 
 import android.graphics.BitmapFactory
+import android.util.Log
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +44,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import app.portero.data.Device
 import app.portero.data.PorteroApi
@@ -61,7 +71,7 @@ fun CameraScreen(
         }
         if (device.stream.isNotBlank()) {
             ZoomableBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                PlayerSurface(url = server.hlsUrl(device.stream), token = server.token)
+                PlayerSurface(url = server.liveUrl(device.stream), token = server.token)
             }
         } else {
             val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null) {
@@ -100,43 +110,83 @@ fun CameraScreen(
     }
 }
 
+/** Buffering longer than this counts as stuck: go2rtc drops the session after 5 s idle. */
+private const val STALL_MS = 8_000L
+private const val RETRY_MS = 2_000L
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun PlayerSurface(url: String, token: String, modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val player = androidx.compose.runtime.remember(url, token) {
-        val dataSource = DefaultHttpDataSource.Factory()
-            .setDefaultRequestProperties(mapOf("Authorization" to "Bearer $token"))
-            .setAllowCrossProtocolRedirects(true)
+    // attempt bumps on every retry; each one asks go2rtc for a new HLS session.
+    var attempt by remember(url, token) { mutableIntStateOf(0) }
+    var failed by remember(url, token) { mutableStateOf(false) }
+    var buffering by remember(url, token) { mutableStateOf(true) }
+    val player = remember(url, token) {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(500, 3000, 300, 300)
             .build()
-        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply {
-            val source = HlsMediaSource.Factory(dataSource)
-                .createMediaSource(
-                    MediaItem.Builder()
-                        .setUri(url)
-                        .setMimeType(MimeTypes.APPLICATION_M3U8)
-                        .setLiveConfiguration(
-                            MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(1_200).build(),
-                        )
-                        .build(),
-                )
-            setMediaSource(source)
-            prepare()
-            playWhenReady = true
+        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply { playWhenReady = true }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                Log.w("PlayerSurface", "live video failed, retrying", error)
+                failed = true
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
         }
     }
-    androidx.compose.runtime.DisposableEffect(player) {
-        onDispose { player.release() }
+    LaunchedEffect(player, attempt) {
+        failed = false
+        buffering = true
+        val dataSource = DefaultHttpDataSource.Factory()
+            .setDefaultRequestProperties(mapOf("Authorization" to "Bearer $token"))
+            .setAllowCrossProtocolRedirects(true)
+        // Endless fragmented MP4: no live window, so nothing to fall behind.
+        val source = ProgressiveMediaSource.Factory(dataSource)
+            .createMediaSource(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.VIDEO_MP4).build())
+        player.setMediaSource(source)
+        player.prepare()
     }
-    AndroidView(
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                this.player = player
-                useController = false
-            }
-        },
-        modifier = modifier.fillMaxSize(),
-    )
+    // Retry after an error, or when buffering never ends (a stalled player stops
+    // fetching segments and go2rtc closes the session).
+    LaunchedEffect(failed, buffering, attempt) {
+        if (failed) {
+            // Back off a little when it keeps failing: 2, 4, 6, 8 and then 10 s.
+            delay(RETRY_MS * minOf(attempt + 1, 5))
+            attempt++
+        } else if (buffering) {
+            delay(STALL_MS)
+            Log.w("PlayerSurface", "live video stalled, retrying")
+            attempt++
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    this.player = player
+                    useController = false
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (attempt > 0 && (failed || buffering)) {
+            Text(
+                stringResource(R.string.video_retrying),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
 }

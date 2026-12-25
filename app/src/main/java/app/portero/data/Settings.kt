@@ -70,8 +70,13 @@ data class Server(
     fun snapshotUrl(deviceId: String): String =
         normalizedBase() + "/api/devices/" + deviceId + "/snapshot.jpg"
 
-    fun hlsUrl(stream: String): String =
-        normalizedBase() + "/go2rtc/api/stream.m3u8?src=" + stream
+    /**
+     * Live picture and sound as one endless fragmented MP4. go2rtc's HLS keeps a
+     * two-segment window that only moves when a segment is fetched, and
+     * ExoPlayer stalls on it (#67); the MP4 stream has no window at all.
+     */
+    fun liveUrl(stream: String): String =
+        normalizedBase() + "/go2rtc/api/stream.mp4?src=" + stream
 }
 
 @Serializable
