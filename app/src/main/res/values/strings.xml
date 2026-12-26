@@ -177,6 +177,8 @@
     <string name="call_listen">Escuchar</string>
     <string name="call_heard">Te oyen</string>
     <string name="call_muted">Silenciado</string>
+    <string name="call_speaker">Altavoz</string>
+    <string name="call_earpiece">Auricular</string>
     <string name="call_also_ringing">También llaman en %1$s</string>
     <string name="call_attend">Atender</string>
     <string name="door_settings">Ajustes de la puerta</string>

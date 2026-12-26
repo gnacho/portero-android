@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -116,7 +118,12 @@ private const val RETRY_MS = 2_000L
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun PlayerSurface(url: String, token: String, modifier: Modifier = Modifier) {
+fun PlayerSurface(
+    url: String,
+    token: String,
+    modifier: Modifier = Modifier,
+    communication: Boolean = false,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // attempt bumps on every retry; each one asks go2rtc for a new HLS session.
     var attempt by remember(url, token) { mutableIntStateOf(0) }
@@ -127,6 +134,19 @@ fun PlayerSurface(url: String, token: String, modifier: Modifier = Modifier) {
             .setBufferDurationsMs(500, 3000, 300, 300)
             .build()
         ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply { playWhenReady = true }
+    }
+    // While the user talks, the door's voice plays as call audio: the echo canceller
+    // only knows what to remove from the microphone when it hears it there (#59).
+    LaunchedEffect(player, communication) {
+        val attributes = if (communication) {
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_VOICE_COMMUNICATION)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build()
+        } else {
+            AudioAttributes.DEFAULT
+        }
+        player.setAudioAttributes(attributes, false)
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
