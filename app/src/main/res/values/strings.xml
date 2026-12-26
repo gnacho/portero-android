@@ -366,4 +366,5 @@
     <string name="door_open_only">Solo abrir</string>
     <string name="door_open_only_hint">Este acceso solo permite ver el estado y abrir la puerta.</string>
     <string name="call_dismiss">Ignorar</string>
+    <string name="call_view">Ver</string>
 </resources>

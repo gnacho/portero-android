@@ -438,7 +438,17 @@ class CallService : Service() {
 
         // CallStyle is only accepted with a full-screen intent: the second door
         // gets plain actions, or Android refuses the notification and throws.
-        if (fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // A token that may only open cannot answer or reject (#71): its actions
+        // say what they do, ignore the ring or look at the door.
+        if (Capabilities.of(server).limited && !simulated) {
+            builder
+                .addAction(
+                    Notification.Action.Builder(null, getString(R.string.call_dismiss), decline).build(),
+                )
+                .addAction(
+                    Notification.Action.Builder(null, getString(R.string.call_view), answer).build(),
+                )
+        } else if (fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val caller = Person.Builder().setName(title).setImportant(true).build()
             builder.setStyle(Notification.CallStyle.forIncomingCall(caller, decline, answer))
         } else {
