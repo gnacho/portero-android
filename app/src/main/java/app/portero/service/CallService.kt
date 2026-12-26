@@ -25,6 +25,7 @@ import app.portero.MainActivity
 import app.portero.PorteroApp
 import app.portero.R
 import app.portero.data.CallAction
+import app.portero.data.Capabilities
 import app.portero.data.CallEvent
 import app.portero.data.DoorbellAlert
 import app.portero.data.HttpStatusException
@@ -117,7 +118,8 @@ class CallService : Service() {
                     ringServers[target] to (target != null && target in book.simulated)
                 }
                 server?.let { endRing(it.normalizedBase()) }
-                if (server != null && !simulated) {
+                // A token that may only open is refused the reject; the ring just ends.
+                if (server != null && !simulated && !Capabilities.of(server).limited) {
                     scope.launch {
                         runCatching { api.action(server, CallAction.REJECT) }
                             .onFailure { Log.w(TAG, "reject failed: ${it.message}") }
@@ -232,6 +234,13 @@ class CallService : Service() {
      * doorbell, so there is nothing to wait for.
      */
     private suspend fun alertLoop(server: Server) {
+        // A token that may only open gets 403 here; ask what it may do first.
+        val caps = Capabilities.of(server).takeIf { it.limited }
+            ?: runCatching { api.capabilities(server) }.getOrNull()?.also { Capabilities.put(server, it) }
+        if (caps?.limited == true) {
+            Log.i(TAG, "alert stream (${server.name}) skipped: token only opens the door")
+            return
+        }
         var backoff = RetryPolicy.MIN_MS
         while (true) {
             var wait = backoff

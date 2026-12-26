@@ -60,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.R
 import app.portero.data.CallAction
 import app.portero.data.CallEvent
@@ -242,7 +243,8 @@ private fun DoorTile(
     onTalk: (DeviceCard) -> Unit,
 ) {
     val resources = LocalResources.current
-    val caps = Capabilities.of(door.server)
+    val known by Capabilities.state.collectAsStateWithLifecycle()
+    val caps = remember(known, door.server) { Capabilities.of(door.server) }
     val scope = rememberCoroutineScope()
     var opening by remember { mutableStateOf(false) }
     var stateReload by remember { mutableIntStateOf(0) }
@@ -267,8 +269,9 @@ private fun DoorTile(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .background(Color.Black)
-                // The picture is the door: tapping it is how you talk to it.
-                .clickable(enabled = door.doorbell != null) { door.doorbell?.let(onTalk) },
+                // The picture is the door: tapping it is how you talk to it. A
+                // token that may only open has no call to go to, only the door.
+                .clickable(enabled = door.doorbell != null) { door.doorbell?.let(if (caps.limited) onOpen else onTalk) },
             contentAlignment = Alignment.Center,
         ) {
             val shot = snapshot
@@ -315,6 +318,9 @@ private fun DoorTile(
                 )
                 val (label, tone) = doorState(state)
                 Text(label, color = tone, style = MaterialTheme.typography.bodySmall)
+            }
+            if (caps.limited) {
+                OpenOnlyBadge(Modifier.padding(end = 6.dp))
             }
             if (door.server.admin) {
                 IconButton(onClick = { onPeople(door.server) }) {

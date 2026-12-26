@@ -37,6 +37,8 @@ class CallViewModel(
     private val sleeps: Boolean = false,
     /** The audio of a quick reply (#60), 8 kHz µ-law; null where replies are off. */
     private val clips: (suspend (QuickReply) -> ByteArray)? = null,
+    /** Follow the station alerts; a token that may only open is refused them. */
+    private val alerts: Boolean = true,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CallUiState())
@@ -52,7 +54,7 @@ class CallViewModel(
 
     init {
         poll()
-        followAlerts()
+        if (alerts) followAlerts()
     }
 
     // followAlerts shows the latest door or motion event while the screen is
