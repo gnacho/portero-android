@@ -125,6 +125,13 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
                 }
                 close(failure)
             }
+
+            // A clean end (backend restart, proxy, frp) only calls onClosed.
+            // Without closing here the flow waited forever: the listener
+            // believed it was connected and the phone stopped ringing (#96).
+            override fun onClosed(eventSource: EventSource) {
+                close(IOException("events stream closed by the server"))
+            }
         }
 
         val source = EventSources.createFactory(client).newEventSource(request, listener)
