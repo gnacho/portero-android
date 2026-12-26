@@ -92,7 +92,8 @@
 
     <!-- Camera screen -->
     <string name="camera_no_image">Sin imagen</string>
-    <string name="camera_zoom_hint">Pellizca para ampliar y arrastra para mover.</string>
+    <string name="camera_zoom_hint">Pellizca para ampliar y arrastra para mover. Doble toque para volver al encuadre.</string>
+    <string name="zoom_reset">Restablecer encuadre</string>
 
     <!-- Home screen -->
     <string name="home_empty">No hay dispositivos. Abre los ajustes y añade un servidor.</string>
