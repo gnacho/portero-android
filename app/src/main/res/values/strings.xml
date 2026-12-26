@@ -290,4 +290,31 @@
     <string name="server_edit_sure_title">¿Seguro?</string>
     <string name="server_edit_sure">Los cambios se aplican al guardar. Si no estás seguro, cancela.</string>
     <string name="server_edit_confirm">Sí, editar</string>
+    <string name="reply_button">Mensaje</string>
+    <string name="reply_playing">Reproduciendo mensaje…</string>
+    <string name="replies_section">Respuestas rápidas</string>
+    <string name="replies_hint">Mensajes que suenan en el timbre desde la pantalla de llamada, sin abrir el micrófono.</string>
+    <string name="replies_add">Añadir respuesta</string>
+    <plurals name="replies_add_hint">
+        <item quantity="one">Hasta %1$d respuesta</item>
+        <item quantity="other">Hasta %1$d respuestas</item>
+    </plurals>
+    <string name="replies_own_voice">Con tu voz</string>
+    <string name="replies_synthetic_voice">Voz sintética</string>
+    <string name="replies_edit_title">Respuesta rápida</string>
+    <string name="replies_text_label">Texto</string>
+    <string name="replies_record">Mantén pulsado para grabar con tu voz</string>
+    <string name="replies_recording">Grabando… suelta para terminar (máx. %1$d s)</string>
+    <string name="replies_recorded">Grabación guardada</string>
+    <string name="replies_too_short">Demasiado corta: mantén pulsado mientras hablas</string>
+    <string name="replies_mic_failed">No se pudo abrir el micrófono</string>
+    <string name="replies_need_mic">Hace falta permiso de micrófono para grabar</string>
+    <string name="replies_back_to_tts">Volver a voz sintética</string>
+    <string name="replies_listen">Escuchar</string>
+    <string name="replies_preparing">Preparando…</string>
+    <string name="replies_no_tts">Este móvil no tiene voz sintética: graba la respuesta con tu voz</string>
+    <string name="replies_preview_failed">No se pudo preparar el audio</string>
+    <string name="replies_delete">Borrar</string>
+    <string name="replies_save">Guardar</string>
+    <string name="replies_cancel">Cancelar</string>
 </resources>

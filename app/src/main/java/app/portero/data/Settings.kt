@@ -192,7 +192,19 @@ class SettingsRepository(private val context: Context) {
         context.settingsStore.edit { it[updateOnStartKey] = on }
     }
 
+    /** Quick replies (#60); the built-in ones until the user saves a list. */
+    val quickReplies: Flow<List<QuickReply>> = context.settingsStore.data.map { prefs ->
+        val raw = prefs[quickRepliesKey] ?: return@map QuickReplies.DEFAULTS
+        runCatching { QuickReplies.clean(json.decodeFromString<List<QuickReply>>(raw)) }
+            .getOrDefault(QuickReplies.DEFAULTS)
+    }
+
+    suspend fun saveQuickReplies(replies: List<QuickReply>) {
+        context.settingsStore.edit { it[quickRepliesKey] = json.encodeToString(QuickReplies.clean(replies)) }
+    }
+
     private companion object {
+        val quickRepliesKey = stringPreferencesKey("quick_replies")
         val accentKey = stringPreferencesKey("accent")
         val updateOnStartKey = booleanPreferencesKey("update_check_on_start")
         val appearanceKey = stringPreferencesKey("appearance")

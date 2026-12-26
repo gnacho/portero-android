@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.CallViewModel
+import app.portero.PorteroApp
 import app.portero.data.Capabilities
 import app.portero.data.PorteroApi
 import app.portero.media.CallAudio
@@ -43,7 +44,9 @@ fun DoorbellCall(
     val context = LocalContext.current
     val server = door.server
     val caps = Capabilities.of(server)
-    val vm = remember(server) { CallViewModel(api, server, sleeps = caps.sleeps) }
+    val app = context.applicationContext as PorteroApp
+    val vm = remember(server) { CallViewModel(api, server, sleeps = caps.sleeps, clips = app.replyClips::clip) }
+    val replies by app.settings.quickReplies.collectAsStateWithLifecycle(initialValue = emptyList())
     // A door that sleeps starts on its last picture, not on live video.
     val still by produceState<Snapshot?>(null, door.key, caps.sleeps) {
         val device = door.doorbell?.device
@@ -112,6 +115,12 @@ fun DoorbellCall(
         speaker = speaker,
         headset = headset,
         onToggleSpeaker = { speaker = !speaker },
+        replies = replies,
+        onReply = { reply ->
+            // Replying to a ring answers it: the tone stops as with the answer button.
+            if (ringing) silence()
+            vm.reply(reply, ringing)
+        },
         modifier = modifier,
     )
 }

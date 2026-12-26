@@ -57,7 +57,12 @@ import androidx.compose.ui.unit.dp
 import app.portero.R
 import app.portero.data.DoorBadge
 import app.portero.data.DoorStatus
+import app.portero.data.QuickReply
 import app.portero.data.WiboxState
+import app.portero.media.ReplyState
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.time.Instant
@@ -74,6 +79,8 @@ data class CallUiState(
     val wibox: WiboxState? = null,
     /** Wi-Box: the last open was refused because the doorbell sleeps. */
     val asleep: Boolean = false,
+    /** Quick reply on its way to the door (#60). */
+    val reply: ReplyState = ReplyState.Idle,
 )
 
 /** Door mode and contact as one line; null when the device sends no door data. */
@@ -134,6 +141,8 @@ fun CallScreen(
     speaker: Boolean = true,
     headset: Boolean = false,
     onToggleSpeaker: () -> Unit = {},
+    replies: List<QuickReply> = emptyList(),
+    onReply: (QuickReply) -> Unit = {},
 ) {
     val color = Color(badge.argb)
     // Live video wakes a sleeping door, which takes minutes and keeps it busy:
@@ -241,6 +250,17 @@ fun CallScreen(
 
       }
 
+        // Nobody is at the door on a test ring, and a door without talk cannot play it.
+        if (!simulated && canTalk && replies.isNotEmpty()) {
+            QuickReplyButton(
+                replies = replies,
+                playing = state.reply.active,
+                enabled = !state.busy,
+                onReply = onReply,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
+
         SwipeToOpen(
             label = stringResource(if (state.busy) R.string.door_opening else R.string.door_swipe),
             color = lerp(color, Color.Black, 0.35f),
@@ -260,7 +280,8 @@ fun CallScreen(
                     if (canTalk) Icons.Filled.Call else Icons.AutoMirrored.Filled.VolumeUp,
                     Color.White,
                     Ink,
-                    !state.busy || simulated,
+                    // A reply that is playing has already answered.
+                    (!state.busy && !state.reply.active) || simulated,
                     onAnswer,
                     Modifier.weight(1f),
                 )
@@ -271,7 +292,7 @@ fun CallScreen(
                         if (state.microphone) Icons.Filled.Mic else Icons.Filled.MicOff,
                         if (state.microphone) Color.White else Color.White.copy(alpha = 0.18f),
                         if (state.microphone) Ink else Color.White,
-                        true,
+                        !state.reply.active,
                         onToggleMic,
                         Modifier.weight(1f),
                     )
@@ -289,6 +310,51 @@ fun CallScreen(
                     )
                 }
                 CallButton(stringResource(R.string.call_hangup), Icons.Filled.CallEnd, Reject, Color.White, true, onHangup, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** "Mensaje": the quick replies (#60) in a menu, or what is playing now. */
+@Composable
+private fun QuickReplyButton(
+    replies: List<QuickReply>,
+    playing: Boolean,
+    enabled: Boolean,
+    onReply: (QuickReply) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier.fillMaxWidth()) {
+        Button(
+            onClick = { open = true },
+            enabled = enabled && !playing,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.White.copy(alpha = 0.18f),
+                contentColor = Color.White,
+                disabledContainerColor = Color.White.copy(alpha = 0.12f),
+                disabledContentColor = Color.White.copy(alpha = 0.85f),
+            ),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(
+                stringResource(if (playing) R.string.reply_playing else R.string.reply_button),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            replies.forEach { reply ->
+                DropdownMenuItem(
+                    text = { Text(reply.text) },
+                    onClick = {
+                        open = false
+                        onReply(reply)
+                    },
+                )
             }
         }
     }

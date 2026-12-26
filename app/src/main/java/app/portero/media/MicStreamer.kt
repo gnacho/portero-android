@@ -23,6 +23,8 @@ class MicStreamer {
     @Volatile
     private var running = false
 
+    val isRunning: Boolean get() = running
+
     private val frames = LinkedBlockingQueue<ByteArray>(64)
 
     fun start(): Boolean {

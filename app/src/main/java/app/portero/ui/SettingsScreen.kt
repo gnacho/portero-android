@@ -217,6 +217,9 @@ fun SettingsScreen(
             }
         }
 
+        item { SectionTitle(stringResource(R.string.replies_section)) }
+        item { QuickRepliesCard() }
+
         item { SectionTitle(stringResource(R.string.settings_general_section)) }
         item {
             SectionCard {
