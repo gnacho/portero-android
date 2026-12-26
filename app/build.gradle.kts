@@ -30,8 +30,8 @@ android {
         applicationId = "app.portero"
         minSdk = 29
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.4.5"
+        versionCode = 19
+        versionName = "0.4.6"
     }
 
     buildTypes {
