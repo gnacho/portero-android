@@ -57,4 +57,12 @@ class WiboxModelsTest {
         assertNull(clockOf(""))
         assertNull(clockOf("ayer"))
     }
+
+    @Test
+    fun openWaitsLongerThanTheServerBudget() {
+        // The server may take 90 s for a Wi-Box open (#93); the rest stay short.
+        assertTrue(CallAction.OPEN.readTimeoutSeconds > 90)
+        assertEquals(30L, CallAction.HANGUP.readTimeoutSeconds)
+        assertEquals(30L, CallAction.OPEN_WHEN_AWAKE.readTimeoutSeconds)
+    }
 }

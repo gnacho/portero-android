@@ -178,7 +178,8 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
             .header("Authorization", "Bearer ${server.token}")
             .post(payload)
             .build()
-        client.newCall(request).execute().use { response ->
+        val http = client.newBuilder().readTimeout(action.readTimeoutSeconds, TimeUnit.SECONDS).build()
+        http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw HttpStatusException.from(response)
         }
     }

@@ -160,6 +160,14 @@ enum class CallAction(val wire: String) {
     RESUME("resume"),
     /** Wi-Box: the server waits in the background for the doorbell to wake, then opens. */
     OPEN_WHEN_AWAKE("open_when_awake"),
+    ;
+
+    /**
+     * Seconds to wait for the answer. Opening a Wi-Box may take the video
+     * session and then the remote path: 28 s measured, up to 90 s allowed by
+     * the server (#93). The rest answer at once.
+     */
+    val readTimeoutSeconds: Long get() = if (this == OPEN) 100 else 30
 }
 
 /** The outcome of the last open of a Wi-Box door. */
