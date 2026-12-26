@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -130,6 +131,9 @@ fun CallScreen(
     sleeps: Boolean = false,
     still: Snapshot? = null,
     onOpenWhenAwake: () -> Unit = {},
+    speaker: Boolean = true,
+    headset: Boolean = false,
+    onToggleSpeaker: () -> Unit = {},
 ) {
     val color = Color(badge.argb)
     // Live video wakes a sleeping door, which takes minutes and keeps it busy:
@@ -189,7 +193,7 @@ fun CallScreen(
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
             if (watching) {
                 ZoomableBox(Modifier.fillMaxSize()) {
-                    PlayerSurface(url = url, token = token)
+                    PlayerSurface(url = url, token = token, communication = state.microphone)
                 }
             } else {
                 StillWithLive(still, onLive = { watching = true })
@@ -268,6 +272,18 @@ fun CallScreen(
                         if (state.microphone) Ink else Color.White,
                         true,
                         onToggleMic,
+                        Modifier.weight(1f),
+                    )
+                }
+                // With a headset on, the audio goes there and this has nothing to switch.
+                if (state.microphone && !headset) {
+                    CallButton(
+                        stringResource(if (speaker) R.string.call_speaker else R.string.call_earpiece),
+                        if (speaker) Icons.AutoMirrored.Filled.VolumeUp else Icons.Filled.PhoneInTalk,
+                        Color.White.copy(alpha = 0.18f),
+                        Color.White,
+                        true,
+                        onToggleSpeaker,
                         Modifier.weight(1f),
                     )
                 }

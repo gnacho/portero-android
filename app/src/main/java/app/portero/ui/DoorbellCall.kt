@@ -3,6 +3,10 @@ package app.portero.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -12,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.portero.CallViewModel
 import app.portero.data.Capabilities
 import app.portero.data.PorteroApi
+import app.portero.media.CallAudio
 import app.portero.service.CallService
 import app.portero.service.Ringing
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +55,15 @@ fun DoorbellCall(
         onDispose { vm.close() }
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    // Communication mode and routing while the microphone is open (#59).
+    val audio = remember { CallAudio(context.applicationContext) }
+    var speaker by rememberSaveable { mutableStateOf(true) }
+    val headset by audio.headset.collectAsStateWithLifecycle()
+    LaunchedEffect(state.microphone) { if (state.microphone) audio.start() else audio.stop() }
+    LaunchedEffect(speaker) { audio.setSpeaker(speaker) }
+    DisposableEffect(audio) {
+        onDispose { audio.stop() }
+    }
     val ring by Ringing.state.collectAsStateWithLifecycle()
     val simulated = door.key in ring.simulated
     // The service hears the ring before the first poll of this screen does.
@@ -95,6 +109,9 @@ fun DoorbellCall(
         sleeps = caps.sleeps,
         still = still,
         onOpenWhenAwake = vm::openWhenAwake,
+        speaker = speaker,
+        headset = headset,
+        onToggleSpeaker = { speaker = !speaker },
         modifier = modifier,
     )
 }
