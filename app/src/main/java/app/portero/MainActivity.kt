@@ -432,9 +432,11 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // The updater only ever shows over the resting home screen: never over a
-                    // ringing call, an active call, the camera or the settings. #22
-                    val atRest = atTabs && tab == Tab.DOORS
+                    // The updater only shows by itself over the resting home screen: never over
+                    // a ringing call, an active call, the camera or the settings (#22). When the
+                    // user asks for it from the settings, it shows there too (#83).
+                    val atRest = atTabs &&
+                        (tab == Tab.DOORS || (tab == Tab.SETTINGS && updateState.requested))
                     if (atRest && updateState.update != null && !updateState.announced) {
                         UpdateDialog(
                             state = updateState,
