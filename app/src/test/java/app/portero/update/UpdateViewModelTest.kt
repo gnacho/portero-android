@@ -274,10 +274,20 @@ class UpdateViewModelTest {
             val vm = viewModel()
             vm.checkOnStart()
             advanceUntilIdle()
+            // Found by itself: only the home screen shows it.
+            assertFalse(vm.state.value.requested)
             vm.dismissAnnouncement()
             assertTrue(vm.state.value.announced)
             assertEquals("v0.3.1", vm.state.value.update?.latest?.version)
             vm.showAnnouncement()
+            assertFalse(vm.state.value.announced)
+            // Asked for from the settings: it shows there too, until put away (#83).
+            assertTrue(vm.state.value.requested)
+            vm.dismissAnnouncement()
+            assertFalse(vm.state.value.requested)
+            vm.checkNow()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.requested)
             assertFalse(vm.state.value.announced)
         } finally {
             Dispatchers.resetMain()

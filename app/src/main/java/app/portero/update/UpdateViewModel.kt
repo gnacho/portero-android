@@ -16,6 +16,8 @@ data class UpdateUiState(
     val update: AppUpdate? = null,
     /** The announcement was shown and put away; the row in the settings still offers it. */
     val announced: Boolean = false,
+    /** The user asked for it from the settings, so it may show there too (#83). */
+    val requested: Boolean = false,
     val checking: Boolean = false,
     /** Bytes downloaded of the total, while a download is running. */
     val download: UpdateDownloadProgress.Progress? = null,
@@ -91,6 +93,7 @@ class UpdateViewModel(
                     checking = false,
                     update = update ?: state.update,
                     announced = if (update != null) false else state.announced,
+                    requested = update != null || state.requested,
                     message = when {
                         failure is GitHubRateLimitException ->
                             UpdateMessage.RateLimited(failure.retryAtMillis ?: 0)
@@ -176,12 +179,12 @@ class UpdateViewModel(
 
     /** Puts the announcement away for this start, keeping the row in the settings. */
     fun dismissAnnouncement() {
-        _state.update { it.copy(announced = true) }
+        _state.update { it.copy(announced = true, requested = false) }
     }
 
     /** Shows the announcement again, for the row in the settings. */
     fun showAnnouncement() {
-        _state.update { it.copy(announced = false) }
+        _state.update { it.copy(announced = false, requested = true) }
     }
 
     /** Never announces this release (or an older one) again. */
