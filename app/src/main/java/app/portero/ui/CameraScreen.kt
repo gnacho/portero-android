@@ -72,8 +72,11 @@ fun CameraScreen(
             Text(device.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
         }
         if (device.stream.isNotBlank()) {
-            ZoomableBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                PlayerSurface(url = server.liveUrl(device.stream), token = server.token)
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                ZoomableBox(Modifier.fillMaxSize()) {
+                    PlayerSurface(url = server.liveUrl(device.stream), token = server.token)
+                }
+                RecordControl(server.liveUrl(device.stream), server.token, Modifier.align(Alignment.TopStart))
             }
         } else {
             val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null) {
