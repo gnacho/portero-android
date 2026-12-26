@@ -292,6 +292,7 @@ class MainActivity : ComponentActivity() {
                             api = app.api,
                             server = accessServer!!,
                             startNew = accessFromSettings,
+                            doorName = doors.firstOrNull { it.key == accessServer!!.normalizedBase() }?.title.orEmpty(),
                             onBack = {
                                 if (accessFromSettings) {
                                     editDoor = accessServer

@@ -102,6 +102,7 @@ fun AccessScreen(
     server: Server,
     onBack: () -> Unit,
     startNew: Boolean = false,
+    doorName: String = server.name,
 ) {
     var reload by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf<AccessDialog?>(null) }
@@ -233,7 +234,7 @@ fun AccessScreen(
             onSave = { name, scopeValue, expiry ->
                 change {
                     val created = api.createAccess(server, name, scopeValue, expiry?.expiresAt(Instant.now()))
-                    AccessDialog.Created(created.name, ShareLink.build(server.copy(token = created.token)))
+                    AccessDialog.Created(created.name, ShareLink.build(server.copy(name = server.name.ifBlank { doorName }, token = created.token)))
                 }
             },
         )

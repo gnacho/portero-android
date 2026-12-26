@@ -81,6 +81,9 @@ sealed interface LastUse {
 object AccessFormat {
     const val NAME_MAX = 64
 
+    /** The app speaks Spanish only: a day inside one of its sentences reads in Spanish too. */
+    val LOCALE: Locale = Locale.forLanguageTag("es-ES")
+
     fun validName(name: String): Boolean = name.trim().length in 1..NAME_MAX
 
     private fun instant(iso: String): Instant? =
@@ -90,13 +93,13 @@ object AccessFormat {
     private fun day(at: Instant, zone: ZoneId, locale: Locale): String =
         DateTimeFormatter.ofPattern("d MMM", locale).withZone(zone).format(at).trimEnd('.')
 
-    fun expiry(token: AccessToken, now: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): ExpiryState {
+    fun expiry(token: AccessToken, now: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = LOCALE): ExpiryState {
         val at = instant(token.expiresAt)
         if (token.expired || (at != null && !at.isAfter(now))) return ExpiryState.Expired
         return if (at == null) ExpiryState.Never else ExpiryState.Until(day(at, zone, locale))
     }
 
-    fun lastUse(token: AccessToken, now: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): LastUse {
+    fun lastUse(token: AccessToken, now: Instant, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = LOCALE): LastUse {
         val at = instant(token.lastUsedAt) ?: return LastUse.Never
         val ago = Duration.between(at, now)
         return when {
