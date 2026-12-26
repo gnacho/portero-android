@@ -56,6 +56,9 @@ class UpdateViewModel(
 
     private var downloadJob: Job? = null
 
+    /** The download waits for the install permission: it resumes when the user comes back (#77). */
+    private var resumeAfterPermission = false
+
     init {
         // An APK downloaded before the app was closed is still there, ready to install.
         installer.downloaded()?.let { downloaded ->
@@ -105,9 +108,11 @@ class UpdateViewModel(
         val release = _state.value.update?.latest ?: return
         if (release.apk?.sha256 == null) return
         if (!installer.canInstall()) {
+            resumeAfterPermission = true
             _state.update { it.copy(needsInstallPermission = true) }
             return
         }
+        resumeAfterPermission = false
         if (downloadJob?.isActive == true) return
         _state.update {
             it.copy(
@@ -121,8 +126,11 @@ class UpdateViewModel(
                     when (progress) {
                         is UpdateDownloadProgress.Progress ->
                             _state.update { it.copy(download = progress) }
-                        UpdateDownloadProgress.Done ->
+                        UpdateDownloadProgress.Done -> {
                             _state.update { it.copy(download = null, ready = release.version) }
+                            // Verified: straight to the system installer, no extra tap (#77).
+                            installer.install(release.version)
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -157,7 +165,13 @@ class UpdateViewModel(
     }
 
     fun installPermissionHandled() {
+        resumeAfterPermission = false
         _state.update { it.copy(needsInstallPermission = false) }
+    }
+
+    /** The app is back in front: if the user went to allow installs and did, carry on. */
+    fun onAppResumed() {
+        if (resumeAfterPermission && installer.canInstall()) download()
     }
 
     /** Puts the announcement away for this start, keeping the row in the settings. */
