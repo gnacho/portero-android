@@ -41,8 +41,8 @@ backend portero, que habla con wibox-daemon (add-on de Home Assistant).
 
 ## Prerequisites
 
-- [ ] Fase 3 fusionada (capacidades).
-- [ ] Add-on wibox con token rotado y cámara de HA actualizada (25-Dic-2026).
+- [x] Fase 3 fusionada (capacidades).
+- [x] Add-on wibox con token rotado y cámara de HA actualizada (25-Dic-2026).
 
 ## Deliverables
 
@@ -56,10 +56,10 @@ backend portero, que habla con wibox-daemon (add-on de Home Assistant).
 
 - [x] Añadir la puerta Fermax desde la app muestra "Encontrado: Fermax Wi-Box"
       con sus capacidades reales.
-- [ ] Abrir dormida avisa y abre al despertar; abrir despierta abre en el
+- [x] Abrir dormida avisa y abre al despertar; abrir despierta abre en el
       momento (verificado en el timbre real).
 - [x] El token de wibox-daemon nunca llega al móvil.
-- [ ] CI verde y backend desplegado.
+- [x] CI verde y backend desplegado.
 
 ## Dependencies on Other Phases
 
@@ -77,3 +77,14 @@ backend portero, que habla con wibox-daemon (add-on de Home Assistant).
   en el borde y proxy frpc aparte).
 - Pendiente: abrir dormida/despierta y el directo en el timbre real (la nube de
   Fermax da `timeout esperando "login"` todo el día).
+
+## Estado (26-Dic-2026): verificado en el timbre real
+
+- Dormida: `open` da 409 "dormido", `open_when_awake` 202 y abre a los 13 s
+  (`open rc=0`, via remote).
+- Despierta (con directo): abre en unos 28 s. La apertura por la sesión de vídeo
+  no recibe respuesta en 15 s y abre la vía remota (gnacho/wibox-daemon#50).
+  El backend ya espera hasta 90 s (gnacho/portero#97) y la app 100 s (#93).
+- Directo por `https://portero.cloudless.club/wibox`: h264 352x288 + aac.
+- Arreglos del daemon por el camino: sesión rechazada (v0.10.57), discovery con
+  502 (v0.10.58) y `wait=0` con sesión viva (v0.10.59).
