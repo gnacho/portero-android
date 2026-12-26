@@ -3,6 +3,7 @@ package app.portero
 import android.app.Application
 import app.portero.data.PorteroApi
 import app.portero.data.SettingsRepository
+import app.portero.media.ReplyClips
 import app.portero.update.ApkUpdateInstaller
 import app.portero.update.DataStoreUpdateStore
 import app.portero.update.GitHubReleases
@@ -23,6 +24,9 @@ class PorteroApp : Application() {
         private set
     lateinit var updateInstaller: UpdateInstaller
         private set
+
+    /** Audio of the quick replies (#60). */
+    val replyClips: ReplyClips by lazy { ReplyClips(this) }
 
     override fun onCreate() {
         super.onCreate()

@@ -5,25 +5,38 @@ import androidx.lifecycle.viewModelScope
 import app.portero.data.CallAction
 import app.portero.data.HttpStatusException
 import app.portero.data.PorteroApi
+import app.portero.data.QuickReply
 import app.portero.data.Server
 import app.portero.media.MicStreamer
+import app.portero.media.ReplyAudio
+import app.portero.media.ReplyEvent
+import app.portero.media.ReplyMachine
+import app.portero.media.TtsUnavailableException
 import app.portero.service.RetryPolicy
 import app.portero.ui.CallUiState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
+import okio.BufferedSink
+import kotlin.coroutines.resume
 
 class CallViewModel(
     private val api: PorteroApi,
     private val server: Server,
     /** The door sleeps (Wi-Box): a refused open means asleep, not a busy channel. */
     private val sleeps: Boolean = false,
+    /** The audio of a quick reply (#60), 8 kHz µ-law; null where replies are off. */
+    private val clips: (suspend (QuickReply) -> ByteArray)? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CallUiState())
@@ -31,6 +44,8 @@ class CallViewModel(
 
     private val mic = MicStreamer()
     private var talkCall: Call? = null
+    private var replyJob: Job? = null
+    private var replyCall: Call? = null
     private var pollJob: Job? = null
     private var alertsJob: Job? = null
     private var wasActive = false
@@ -85,7 +100,10 @@ class CallViewModel(
                     )
                     // Only end the microphone when a call that was active finishes.
                     // Talking while idle is allowed: it is the intercom.
-                    if (wasActive && !event.active) stopTalk("call ended")
+                    if (wasActive && !event.active) {
+                        cancelReply("call ended")
+                        stopTalk("call ended")
+                    }
                     wasActive = event.active
                 }.onFailure { error ->
                     // Asking once a second regardless of the answer is what
@@ -149,11 +167,13 @@ class CallViewModel(
     }
 
     fun hangup() {
+        cancelReply("hangup")
         stopTalk("hangup")
         action(CallAction.HANGUP)
     }
 
     fun reject() {
+        cancelReply("reject")
         stopTalk("reject")
         action(CallAction.REJECT)
     }
@@ -227,6 +247,10 @@ class CallViewModel(
             stopTalk("user toggled off")
             return
         }
+        if (_state.value.reply.active) {
+            _state.value = _state.value.copy(message = "Espera a que termine el mensaje")
+            return
+        }
         if (!startTalk()) {
             _state.value = _state.value.copy(message = "No se pudo abrir el micrófono")
             return
@@ -239,6 +263,12 @@ class CallViewModel(
     // whoever asked, because pressing the mic button and answering a call are
     // not the same piece of news.
     private fun startTalk(): Boolean {
+        // The talk channel carries one sound at a time: a reply that is
+        // playing keeps the microphone off, whoever asks for it.
+        if (_state.value.reply.active) {
+            android.util.Log.i(TAG, "microphone kept off: a quick reply is playing")
+            return false
+        }
         if (!mic.start()) return false
         _state.value = _state.value.copy(microphone = true)
         talkCall = api.startTalk(server, mic.body()) { error ->
@@ -278,9 +308,122 @@ class CallViewModel(
         }
     }
 
+    /**
+     * Plays a quick reply at the door (#60). A ringing door is answered first,
+     * without the microphone; an open microphone is closed, given the time the
+     * doorbell needs to let the channel go, and opened again afterwards. The
+     * microphone never goes out while the clip does.
+     */
+    fun reply(reply: QuickReply, ringing: Boolean) {
+        val source = clips ?: return
+        if (_state.value.reply.active) return
+        onReply(ReplyEvent.Pick(reply.id))
+        _state.value = _state.value.copy(message = null)
+        replyJob = viewModelScope.launch {
+            val clip = try {
+                source(reply)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w(TAG, "quick reply ${reply.id}: no clip", e)
+                onReply(ReplyEvent.Error(e.message ?: "clip"))
+                _state.value = _state.value.copy(
+                    message = if (e is TtsUnavailableException) {
+                        "Este móvil no tiene voz sintética: graba el mensaje con tu voz en Ajustes"
+                    } else {
+                        "No se pudo preparar el mensaje"
+                    },
+                )
+                return@launch
+            }
+            val hadMic = _state.value.microphone
+            if (hadMic) {
+                stopTalk("quick reply")
+                delay(MIC_RELEASE_MS)
+            }
+            if (ringing) {
+                val error = runCatching {
+                    withContext(Dispatchers.IO) { api.action(server, CallAction.ANSWER) }
+                }.exceptionOrNull()
+                if (error != null) {
+                    onReply(ReplyEvent.Error(error.message ?: "answer"))
+                    _state.value = _state.value.copy(message = friendlyError(error))
+                    return@launch
+                }
+                app.portero.data.ActivityLog.markAnswered(server.normalizedBase())
+            }
+            if (!_state.value.reply.active) return@launch
+            onReply(ReplyEvent.Ready)
+            val audio = ReplyAudio.withTail(clip)
+            android.util.Log.i(
+                TAG,
+                "quick reply ${reply.id}: sending ${audio.size} bytes (${ReplyAudio.durationMs(audio)} ms), microphone off=${!mic.isRunning}",
+            )
+            val error = sendClip(audio)
+            val event = ReplyMachine.outcome(error)
+            android.util.Log.i(TAG, "quick reply ${reply.id}: $event")
+            onReply(event)
+            _state.value = _state.value.copy(
+                message = when (event) {
+                    ReplyEvent.Sent -> "Mensaje enviado"
+                    ReplyEvent.Cancel -> "Mensaje cancelado"
+                    else -> error?.let { if (it is HttpStatusException) friendlyError(it) else "Mensaje: ${friendlyError(it)}" }
+                },
+            )
+            if (hadMic && (event == ReplyEvent.Sent || event is ReplyEvent.Error)) startTalk()
+        }
+    }
+
+    private fun onReply(event: ReplyEvent) {
+        _state.value = _state.value.copy(reply = ReplyMachine.next(_state.value.reply, event))
+    }
+
+    private suspend fun sendClip(audio: ByteArray): Throwable? = suspendCancellableCoroutine { cont ->
+        val call = api.startTalk(server, clipBody(audio)) { error ->
+            replyCall = null
+            if (cont.isActive) cont.resume(error)
+        }
+        replyCall = call
+        cont.invokeOnCancellation { call.cancel() }
+    }
+
+    private fun cancelReply(reason: String) {
+        if (!_state.value.reply.active) return
+        android.util.Log.i(TAG, "quick reply cancelled: $reason")
+        replyJob?.cancel()
+        replyJob = null
+        replyCall?.cancel()
+        replyCall = null
+        onReply(ReplyEvent.Cancel)
+    }
+
     private companion object {
+        const val TAG = "CallViewModel"
         const val POLL_MS = 1_000L
         const val ALERT_RETRY_MS = 5_000L
+
+        /** stopTalk gives the mic request 1.5 s to end before it cancels it. */
+        const val MIC_RELEASE_MS = 1_600L
+
+        // The backend paces the audio at the codec rate, so the whole clip can
+        // be handed over at once; the request ends when the door has played it.
+        fun clipBody(audio: ByteArray): RequestBody = object : RequestBody() {
+            override fun contentType() = "audio/basic".toMediaType()
+
+            override fun isOneShot(): Boolean = true
+
+            override fun writeTo(sink: BufferedSink) {
+                var offset = 0
+                while (offset < audio.size) {
+                    val n = minOf(CHUNK, audio.size - offset)
+                    sink.write(audio, offset, n)
+                    sink.flush()
+                    offset += n
+                }
+            }
+        }
+
+        const val CHUNK = 1_600
     }
 
     /**
@@ -290,6 +433,7 @@ class CallViewModel(
      * stopTalk needs it to give the audio request time to finish cleanly.
      */
     fun close() {
+        cancelReply("screen closed")
         stopTalk("screen closed")
         pollJob?.cancel()
         alertsJob?.cancel()
