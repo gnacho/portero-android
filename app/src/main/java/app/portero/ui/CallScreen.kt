@@ -195,6 +195,7 @@ fun CallScreen(
                 ZoomableBox(Modifier.fillMaxSize()) {
                     PlayerSurface(url = url, token = token, communication = state.microphone)
                 }
+                if (!simulated) RecordControl(url, token, Modifier.align(Alignment.TopStart))
             } else {
                 StillWithLive(still, onLive = { watching = true })
             }

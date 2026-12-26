@@ -179,6 +179,10 @@
     <string name="call_muted">Silenciado</string>
     <string name="call_speaker">Altavoz</string>
     <string name="call_earpiece">Auricular</string>
+    <string name="record_start">Grabar</string>
+    <string name="record_stop">Parar %1$s</string>
+    <string name="record_saved">Vídeo guardado en la galería (Movies/Portero): %1$s</string>
+    <string name="record_failed">No se pudo grabar el vídeo</string>
     <string name="call_also_ringing">También llaman en %1$s</string>
     <string name="call_attend">Atender</string>
     <string name="door_settings">Ajustes de la puerta</string>
