@@ -152,6 +152,9 @@ class UpdateViewModelTest {
             advanceUntilIdle()
             assertEquals("v0.3.1", vm.state.value.ready)
             assertNull(vm.state.value.download)
+            // The installer opens by itself once the APK is verified.
+            assertEquals("v0.3.1", installer.installed)
+            installer.installed = null
             vm.install()
             assertEquals("v0.3.1", installer.installed)
         } finally {
@@ -192,6 +195,54 @@ class UpdateViewModelTest {
             vm.openInstallSettings()
             assertTrue(installer.settingsOpened)
             assertFalse(vm.state.value.needsInstallPermission)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `coming back with the permission granted resumes the download and installs`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val installer = FakeInstaller(allowed = false)
+            val vm = viewModel(installer = installer)
+            vm.checkOnStart()
+            advanceUntilIdle()
+            vm.download()
+            vm.openInstallSettings()
+            // Back without allowing it: nothing happens.
+            vm.onAppResumed()
+            advanceUntilIdle()
+            assertNull(vm.state.value.ready)
+            installer.allowed = true
+            vm.onAppResumed()
+            advanceUntilIdle()
+            assertEquals("v0.3.1", vm.state.value.ready)
+            assertEquals("v0.3.1", installer.installed)
+            // Only once: a later resume does not download again.
+            installer.installed = null
+            vm.onAppResumed()
+            advanceUntilIdle()
+            assertNull(installer.installed)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `cancelling the permission dialog does not resume later`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val installer = FakeInstaller(allowed = false)
+            val vm = viewModel(installer = installer)
+            vm.checkOnStart()
+            advanceUntilIdle()
+            vm.download()
+            vm.installPermissionHandled()
+            installer.allowed = true
+            vm.onAppResumed()
+            advanceUntilIdle()
+            assertNull(vm.state.value.ready)
         } finally {
             Dispatchers.resetMain()
         }

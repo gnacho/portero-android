@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshSetup()
+        updateViewModel.onAppResumed()
     }
 
     private fun refreshSetup() {
