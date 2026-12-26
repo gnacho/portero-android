@@ -75,6 +75,7 @@ import app.portero.ui.DoorbellCall
 import app.portero.ui.ActivityScreen
 import app.portero.data.Capabilities
 import app.portero.ui.PeopleScreen
+import app.portero.ui.AccessScreen
 import app.portero.ui.HomeScreen
 import app.portero.ui.SettingsScreen
 import app.portero.update.InstallPermissionDialog
@@ -158,6 +159,9 @@ class MainActivity : ComponentActivity() {
             var doorForm by remember { mutableStateOf(false) }
             var activityServer by rememberSaveable { mutableStateOf<String?>(null) }
             var peopleServer by remember { mutableStateOf<Server?>(null) }
+            var accessServer by remember { mutableStateOf<Server?>(null) }
+            // Opened from the door settings: lands in the form, and goes back there.
+            var accessFromSettings by remember { mutableStateOf(false) }
             var reload by remember { mutableStateOf(0) }
             var showSetup by remember { mutableStateOf(false) }
             val appearance by app.settings.appearance.collectAsStateWithLifecycle(initialValue = "system")
@@ -216,7 +220,7 @@ class MainActivity : ComponentActivity() {
                     ?: Door(card.server, DoorBadge.of(card.server, 0), card, emptyList())
             val onVideo = callCard != null || camera != null
             // A sub-screen covers the tabs; only the three main screens show the bar.
-            val atTabs = !onVideo && !showSetup && peopleServer == null && openDoor == null && !(tab == Tab.SETTINGS && doorForm)
+            val atTabs = !onVideo && !showSetup && peopleServer == null && accessServer == null && openDoor == null && !(tab == Tab.SETTINGS && doorForm)
 
             PorteroTheme(Appearance.from(appearance), Accent.from(accent)) {
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -284,6 +288,21 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        accessServer != null -> AccessScreen(
+                            api = app.api,
+                            server = accessServer!!,
+                            startNew = accessFromSettings,
+                            doorName = doors.firstOrNull { it.key == accessServer!!.normalizedBase() }?.title.orEmpty(),
+                            onBack = {
+                                if (accessFromSettings) {
+                                    editDoor = accessServer
+                                    tab = Tab.SETTINGS
+                                }
+                                accessServer = null
+                                accessFromSettings = false
+                            },
+                        )
+
                         peopleServer == null && openDoor != null -> DoorScreen(
                             api = app.api,
                             door = openDoor!!,
@@ -296,6 +315,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onTalk = { callCard = it },
                             onPeople = { peopleServer = openDoor!!.server },
+                            onAccess = { accessServer = openDoor!!.server },
                             onActivity = {
                                 activityServer = openDoor!!.key
                                 doorKey = null
@@ -350,6 +370,10 @@ class MainActivity : ComponentActivity() {
                             edit = editDoor,
                             onEditConsumed = { editDoor = null },
                             onSubScreen = { doorForm = it },
+                            onCreateAccess = {
+                                accessFromSettings = true
+                                accessServer = it
+                            },
                         )
 
                         tab == Tab.ACTIVITY -> ActivityScreen(api = app.api, doors = doors, filter = activityServer, onFilter = { activityServer = it })

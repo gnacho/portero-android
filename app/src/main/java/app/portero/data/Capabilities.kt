@@ -12,8 +12,13 @@ data class DoorCapabilities(
     val type: String = TYPE_HIKVISION,
     val capabilities: List<String> = emptyList(),
     val admin: Boolean = false,
+    /** "full", or "open" for a token that may only see the door and open it. */
+    val scope: String = SCOPE_FULL,
 ) {
-    fun has(name: String): Boolean = name in capabilities
+    /** This phone's token only opens the door: no video, talking, history or settings. */
+    val limited: Boolean get() = scope == SCOPE_OPEN
+
+    fun has(name: String): Boolean = name in capabilities && (!limited || name in OPEN_SCOPE)
 
     val canTalk: Boolean get() = has(TALK)
     val canAnswer: Boolean get() = has(ANSWER)
@@ -45,6 +50,9 @@ data class DoorCapabilities(
         const val CARDS = "cards"
         const val AUDIO = "audio"
         const val WAKE = "wake"
+
+        /** What a token limited to opening keeps; the server filters the same way. */
+        val OPEN_SCOPE = setOf(RING, OPEN, DOOR_STATE, WAKE)
 
         /** In the order the door settings list them. */
         val ALL = listOf(RING, OPEN, DOOR_STATE, KEEP_OPEN, VIDEO, LISTEN, TALK, ANSWER, HISTORY, MOTION, CARDS)

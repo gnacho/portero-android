@@ -120,6 +120,7 @@ fun SettingsScreen(
     edit: Server? = null,
     onEditConsumed: () -> Unit = {},
     onSubScreen: (Boolean) -> Unit = {},
+    onCreateAccess: (Server) -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<Server?>(null) }
     // The door form is a sub-screen: the tab bar hides, as on the door screen.
@@ -155,6 +156,7 @@ fun SettingsScreen(
                 editing = null
                 onChanged()
             },
+            onCreateAccess = { onCreateAccess(door) },
         )
         return
     }

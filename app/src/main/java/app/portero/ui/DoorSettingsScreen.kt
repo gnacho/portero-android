@@ -4,6 +4,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NotificationsOff
 import app.portero.data.ServerInfo
 import app.portero.data.StationAudio
@@ -93,6 +94,7 @@ fun DoorSettingsScreen(
     takenColors: Set<Int> = emptySet(),
     onCancel: () -> Unit,
     onSaved: () -> Unit,
+    onCreateAccess: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as PorteroApp
@@ -365,7 +367,14 @@ fun DoorSettingsScreen(
                                 )
                             }
                         }
-                        if (c.type == DoorCapabilities.TYPE_HIKVISION && !c.admin && !c.hasCards) {
+                        if (c.limited) {
+                            Text(
+                                stringResource(R.string.door_open_only_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                            )
+                        } else if (c.type == DoorCapabilities.TYPE_HIKVISION && !c.admin && !c.hasCards) {
                             Text(
                                 stringResource(R.string.settings_cards_need_admin),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -419,6 +428,16 @@ fun DoorSettingsScreen(
                                 context.startActivity(Intent.createChooser(send, chooserTitle))
                             },
                         )
+                        // With the admin token, a link of its own beats handing out this phone's.
+                        if (initial.admin) {
+                            SectionDivider()
+                            OptionRow(
+                                icon = Icons.Filled.Key,
+                                title = stringResource(R.string.access_share_new),
+                                hint = stringResource(R.string.access_share_new_help),
+                                onClick = onCreateAccess,
+                            )
+                        }
                     }
                 }
             }

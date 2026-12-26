@@ -56,6 +56,10 @@ data class Server(
 
     fun audioUrl(): String = normalizedBase() + "/api/audio"
 
+    fun tokensUrl(): String = normalizedBase() + "/api/tokens"
+
+    fun tokenUrl(id: String): String = tokensUrl() + "/" + id
+
     fun infoUrl(): String = normalizedBase() + "/api/info"
 
     fun normalizedBase(): String = baseUrl.trim().trimEnd('/')

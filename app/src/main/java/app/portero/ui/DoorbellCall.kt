@@ -45,12 +45,13 @@ fun DoorbellCall(
     val server = door.server
     val caps = Capabilities.of(server)
     val app = context.applicationContext as PorteroApp
-    val vm = remember(server) { CallViewModel(api, server, sleeps = caps.sleeps, clips = app.replyClips::clip) }
+    val vm = remember(server) { CallViewModel(api, server, sleeps = caps.sleeps, clips = app.replyClips::clip, alerts = !caps.limited) }
     val replies by app.settings.quickReplies.collectAsStateWithLifecycle(initialValue = emptyList())
-    // A door that sleeps starts on its last picture, not on live video.
-    val still by produceState<Snapshot?>(null, door.key, caps.sleeps) {
+    // A door that sleeps starts on its last picture, not on live video, and a
+    // token that may only open never gets further than that picture.
+    val still by produceState<Snapshot?>(null, door.key, caps.sleeps, caps.limited) {
         val device = door.doorbell?.device
-        if (caps.sleeps && device != null) {
+        if ((caps.sleeps || caps.limited) && device != null) {
             value = withContext(Dispatchers.IO) { loadSnapshot(api, server, device, context.cacheDir) }
         }
     }
@@ -97,7 +98,7 @@ fun DoorbellCall(
             if (simulated) onClose() else vm.answer()
         },
         onReject = {
-            if (!simulated) vm.reject()
+            if (!simulated && !caps.limited) vm.reject()
             close()
         },
         onHangup = {
@@ -115,12 +116,14 @@ fun DoorbellCall(
         speaker = speaker,
         headset = headset,
         onToggleSpeaker = { speaker = !speaker },
-        replies = replies,
+        // A reply plays through the talk channel, which a token that may only open is refused.
+        replies = if (caps.limited) emptyList() else replies,
         onReply = { reply ->
             // Replying to a ring answers it: the tone stops as with the answer button.
             if (ringing) silence()
             vm.reply(reply, ringing)
         },
+        limited = caps.limited,
         modifier = modifier,
     )
 }

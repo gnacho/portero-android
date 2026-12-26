@@ -4,6 +4,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Call
@@ -244,6 +245,43 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
     fun setMotion(server: Server, config: MotionConfig): MotionConfig {
         val payload = json.encodeToString(MotionConfig.serializer(), config).toRequestBody(JSON)
         return json.decodeFromString(adminCall(admin(server, server.motionUrl()).put(payload).build(), 20))
+    }
+
+    // --- Admin: who may use the door (backend tokens) ---
+
+    fun accessTokens(server: Server): AccessTokens =
+        json.decodeFromString(adminCall(admin(server, server.tokensUrl()).build(), 20))
+
+    /** The answer carries the new secret in [AccessToken.token], this one time only. */
+    fun createAccess(server: Server, name: String, scope: String, expiresAt: String?): AccessToken {
+        val payload = buildJsonObject {
+            put("name", name)
+            put("scope", scope)
+            if (expiresAt != null) put("expires_at", expiresAt)
+        }.toString().toRequestBody(JSON)
+        return json.decodeFromString(adminCall(admin(server, server.tokensUrl()).post(payload).build(), 20))
+    }
+
+    /**
+     * Changes what is given: a null [name] or [scope] stays as it is. [expiry]
+     * null keeps the expiry, an empty string removes it, anything else is the
+     * new RFC 3339 instant.
+     */
+    fun updateAccess(server: Server, id: String, name: String? = null, scope: String? = null, expiry: String? = null): AccessToken {
+        val payload = buildJsonObject {
+            if (name != null) put("name", name)
+            if (scope != null) put("scope", scope)
+            when {
+                expiry == null -> Unit
+                expiry.isEmpty() -> put("expires_at", JsonNull)
+                else -> put("expires_at", expiry)
+            }
+        }.toString().toRequestBody(JSON)
+        return json.decodeFromString(adminCall(admin(server, server.tokenUrl(id)).patch(payload).build(), 20))
+    }
+
+    fun revokeAccess(server: Server, id: String) {
+        adminCall(admin(server, server.tokenUrl(id)).delete().build(), 20)
     }
 
     /** Any token may read the station volumes; changing them needs the admin one. */

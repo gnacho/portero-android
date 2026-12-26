@@ -143,11 +143,13 @@ fun CallScreen(
     onToggleSpeaker: () -> Unit = {},
     replies: List<QuickReply> = emptyList(),
     onReply: (QuickReply) -> Unit = {},
+    limited: Boolean = false,
 ) {
     val color = Color(badge.argb)
     // Live video wakes a sleeping door, which takes minutes and keeps it busy:
     // that waits for a tap instead of starting on its own.
-    var watching by remember { mutableStateOf(!sleeps) }
+    // A token that may only open cannot watch at all: it gets the last picture.
+    var watching by remember { mutableStateOf(!sleeps && !limited) }
     val talking = !ringing && (state.microphone || state.callState == "onCall")
     var since by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(talking) { since = if (talking) System.currentTimeMillis() else null }
@@ -206,7 +208,7 @@ fun CallScreen(
                 }
                 if (!simulated) RecordControl(url, token, Modifier.align(Alignment.TopStart))
             } else {
-                StillWithLive(still, onLive = { watching = true })
+                StillWithLive(still, onLive = { watching = true }, live = !limited)
             }
         }
 
@@ -239,7 +241,7 @@ fun CallScreen(
             }
             if (!canTalk) {
                 Text(
-                    stringResource(R.string.call_listen_only),
+                    stringResource(if (limited) R.string.door_open_only_hint else R.string.call_listen_only),
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
@@ -273,7 +275,10 @@ fun CallScreen(
             Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (ringing) {
+            if (limited) {
+                // Nothing to answer or reject with this token: only open, or leave.
+                CallButton(stringResource(R.string.call_dismiss), Icons.Filled.CallEnd, Reject, Color.White, true, onClose, Modifier.weight(1f))
+            } else if (ringing) {
                 CallButton(stringResource(R.string.call_reject), Icons.Filled.CallEnd, Reject, Color.White, !state.busy || simulated, onReject, Modifier.weight(1f))
                 CallButton(
                     stringResource(if (canTalk) R.string.call_answer else R.string.call_listen),
@@ -378,7 +383,7 @@ private fun lastOpenLine(wibox: WiboxState): String? {
 
 /** The last picture with its time, and the button that starts live video. */
 @Composable
-private fun StillWithLive(still: Snapshot?, onLive: () -> Unit) {
+private fun StillWithLive(still: Snapshot?, onLive: () -> Unit, live: Boolean = true) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (still != null) {
             Image(
@@ -399,10 +404,12 @@ private fun StillWithLive(still: Snapshot?, onLive: () -> Unit) {
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
-        Button(
-            onClick = onLive,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
-        ) { Text(stringResource(R.string.call_live), fontWeight = FontWeight.SemiBold) }
+        if (live) {
+            Button(
+                onClick = onLive,
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink),
+            ) { Text(stringResource(R.string.call_live), fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
 

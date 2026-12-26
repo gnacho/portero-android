@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -94,6 +95,7 @@ fun DoorScreen(
     onTalk: (DeviceCard) -> Unit,
     onPeople: () -> Unit,
     onActivity: () -> Unit,
+    onAccess: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -160,12 +162,18 @@ fun DoorScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (caps.limited) OpenOnlyBadge()
                 IconButton(onClick = onSettings) {
                     Icon(Icons.Filled.Tune, stringResource(R.string.door_settings), tint = MaterialTheme.colorScheme.onBackground)
                 }
             }
 
-            LivePicture(door, selected)
+            if (caps.limited) {
+                // This token may not watch: the latest picture stands in for the video.
+                StillPicture(api, selected, cacheDir)
+            } else {
+                LivePicture(door, selected)
+            }
 
             if (devices.size > 1) {
                 Row(
@@ -236,6 +244,10 @@ fun DoorScreen(
                         OptionRow(Icons.Filled.People, stringResource(R.string.people_title), stringResource(R.string.door_people_hint), onPeople)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
+                    if (door.server.admin) {
+                        OptionRow(Icons.Filled.Key, stringResource(R.string.access_title), stringResource(R.string.access_hint), onAccess)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                     OptionRow(
                         Icons.Filled.NotificationsActive,
                         stringResource(R.string.door_test_ring),
@@ -265,6 +277,38 @@ fun DoorScreen(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+    }
+}
+
+/** "Solo abrir": this phone's token only sees the door and opens it. */
+@Composable
+internal fun OpenOnlyBadge(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.door_open_only),
+        color = MaterialTheme.colorScheme.onTertiaryContainer,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+private fun StillPicture(api: PorteroApi, card: DeviceCard?, cacheDir: File) {
+    val shot by produceState<Snapshot?>(null, card?.server?.normalizedBase(), card?.device?.id) {
+        val c = card ?: return@produceState
+        value = withContext(Dispatchers.IO) { loadSnapshot(api, c.server, c.device, cacheDir) }
+    }
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
+        val s = shot
+        if (s != null) {
+            Image(s.bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Text(stringResource(R.string.camera_no_image), color = Color(0xFFA9B5C9), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
