@@ -1,22 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Door station panel. Drawn in a 250-unit space centred on 125,125 where the
+     disc of the reference art had a radius of 119; scaled so that disc maps to
+     the 72 dp visible area. The panel stays inside the 66 dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">
+    <group
+        android:scaleX="0.3025"
+        android:scaleY="0.3025"
+        android:translateX="16.19"
+        android:translateY="16.19">
+        <!-- soft shadow -->
+        <path
+            android:fillColor="#33000000"
+            android:pathData="M88,44h78a20,20 0 0 1 20,20v145a20,20 0 0 1 -20,20h-78a20,20 0 0 1 -20,-20v-145a20,20 0 0 1 20,-20z" />
+        <!-- panel -->
+        <path android:pathData="M86,39h78a20,20 0 0 1 20,20v143a20,20 0 0 1 -20,20h-78a20,20 0 0 1 -20,-20v-143a20,20 0 0 1 20,-20z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="125" android:startY="39"
+                    android:endX="125" android:endY="222"
+                    android:startColor="#FFF8FAF9"
+                    android:endColor="#FFD8E1DD" />
+            </aapt:attr>
+        </path>
+        <!-- camera -->
+        <path
+            android:fillColor="#FFD3DCD9"
+            android:pathData="M125,52a17,17 0 1 1 0,34a17,17 0 1 1 0,-34z" />
+        <path android:pathData="M125,56a13,13 0 1 1 0,26a13,13 0 1 1 0,-26z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="121" android:centerY="64"
+                    android:gradientRadius="16"
+                    android:startColor="#FF55627F"
+                    android:endColor="#FF1F2838" />
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#B3FFFFFF"
+            android:pathData="M119.5,61a3,3 0 1 1 0,6a3,3 0 1 1 0,-6z" />
+        <!-- speaker grille -->
         <path
             android:fillColor="#00000000"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="2"
+            android:strokeColor="#FF145545"
+            android:strokeWidth="7"
             android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M6,8a6,6 0 0 1 12,0c0,7 3,9 3,9H3s3,-2 3,-9" />
+            android:pathData="M101,104h48M101,122h48M101,140h48" />
+        <!-- call button -->
         <path
-            android:fillColor="#00000000"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="2"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M10.3,21a1.94,1.94 0 0 0 3.4,0" />
+            android:fillColor="#FFCBD5D1"
+            android:pathData="M125,155a28,28 0 1 1 0,56a28,28 0 1 1 0,-56z" />
+        <path android:pathData="M125,160a23,23 0 1 1 0,46a23,23 0 1 1 0,-46z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="119" android:centerY="172"
+                    android:gradientRadius="30"
+                    android:startColor="#FFFFDC72"
+                    android:endColor="#FFE09A12" />
+            </aapt:attr>
+        </path>
     </group>
 </vector>
