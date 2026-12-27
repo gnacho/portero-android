@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon: the panel outline with its camera, grille and button. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.3025"
+        android:scaleY="0.3025"
+        android:translateX="16.19"
+        android:translateY="16.19">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M86,39h78a20,20 0 0 1 20,20v143a20,20 0 0 1 -20,20h-78a20,20 0 0 1 -20,-20v-143a20,20 0 0 1 20,-20zM125,56a13,13 0 1 0 0,26a13,13 0 1 0 0,-26zM104.5,100.5h41a3.5,3.5 0 0 1 0,7h-41a3.5,3.5 0 0 1 0,-7zM104.5,118.5h41a3.5,3.5 0 0 1 0,7h-41a3.5,3.5 0 0 1 0,-7zM104.5,136.5h41a3.5,3.5 0 0 1 0,7h-41a3.5,3.5 0 0 1 0,-7zM125,160a23,23 0 1 0 0,46a23,23 0 1 0 0,-46z" />
+    </group>
+</vector>
