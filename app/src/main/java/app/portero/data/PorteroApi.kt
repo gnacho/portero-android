@@ -59,6 +59,13 @@ class HttpStatusException(
  */
 class AdminException(val status: Int, val apiCode: String, message: String) : IOException(message)
 
+/** One item of the merged stream: the call state or a doorbell alert. */
+sealed interface LiveEvent {
+    data class State(val state: CallEvent) : LiveEvent
+
+    data class Alert(val alert: DoorbellAlert) : LiveEvent
+}
+
 class PorteroApi(private val client: OkHttpClient = defaultClient()) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -93,16 +100,30 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
     }
 
     fun events(server: Server): Flow<CallEvent> =
-        sse(server.eventsUrl(), server.token) { data ->
+        sse(server.eventsUrl(), server.token) { _, data ->
             runCatching { json.decodeFromString<CallEvent>(data) }.getOrNull()
         }
 
     fun alerts(server: Server): Flow<DoorbellAlert> =
-        sse(server.alertsUrl(), server.token) { data ->
+        sse(server.alertsUrl(), server.token) { _, data ->
             runCatching { json.decodeFromString<DoorbellAlert>(data) }.getOrNull()
         }
 
-    private fun <T : Any> sse(url: String, token: String, decode: (String) -> T?): Flow<T> = callbackFlow {
+    /**
+     * One stream carrying both the call state and the doorbell alerts
+     * (`/api/stream`, gnacho/portero#102). A server that predates it answers
+     * 404 and the caller falls back to [events] and [alerts].
+     */
+    fun stream(server: Server): Flow<LiveEvent> =
+        sse(server.streamUrl(), server.token) { type, data ->
+            when (type) {
+                "state" -> runCatching { json.decodeFromString<CallEvent>(data) }.getOrNull()?.let(LiveEvent::State)
+                "alert" -> runCatching { json.decodeFromString<DoorbellAlert>(data) }.getOrNull()?.let(LiveEvent::Alert)
+                else -> null
+            }
+        }
+
+    private fun <T : Any> sse(url: String, token: String, decode: (String?, String) -> T?): Flow<T> = callbackFlow {
         val request = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")
@@ -111,7 +132,7 @@ class PorteroApi(private val client: OkHttpClient = defaultClient()) {
 
         val listener = object : EventSourceListener() {
             override fun onEvent(eventSource: EventSource, id: String?, type: String?, data: String) {
-                val parsed = decode(data) ?: return
+                val parsed = decode(type, data) ?: return
                 trySend(parsed)
             }
 

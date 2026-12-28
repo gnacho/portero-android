@@ -29,6 +29,7 @@ import app.portero.data.Capabilities
 import app.portero.data.CallEvent
 import app.portero.data.DoorbellAlert
 import app.portero.data.HttpStatusException
+import app.portero.data.LiveEvent
 import app.portero.data.Server
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -178,17 +179,64 @@ class CallService : Service() {
                         current?.job?.cancel()
                         streams[base] = Stream(
                             server,
-                            scope.launch {
-                                coroutineScope {
-                                    launch { loop(server) }
-                                    launch { alertLoop(server) }
-                                }
-                            },
+                            scope.launch { liveLoop(server) },
                         )
                     }
                 }
                 Log.i(TAG, "watching ${wanted.size} server(s)")
             }
+        }
+    }
+
+    /**
+     * One stream carries the call state and the doorbell alerts: one
+     * connection and one keepalive on the phone instead of two (#103). A
+     * backend that predates /api/stream answers 404 and the two old loops
+     * take over.
+     */
+    private suspend fun liveLoop(server: Server) {
+        var backoff = RetryPolicy.MIN_MS
+        while (true) {
+            var wait = backoff
+            try {
+                api.stream(server).collect { item ->
+                    // A delivered event means the connection works, so the next
+                    // failure starts over from the short delay.
+                    backoff = RetryPolicy.MIN_MS
+                    when (item) {
+                        is LiveEvent.State -> onEvent(server, item.state)
+                        is LiveEvent.Alert -> onAlert(server, item.alert)
+                    }
+                }
+                backoff = RetryPolicy.MIN_MS
+                wait = RetryPolicy.MIN_MS
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if ((e as? HttpStatusException)?.code == 404) {
+                    Log.i(TAG, "stream (${server.name}): server has no /api/stream, back to the two old streams")
+                    coroutineScope {
+                        launch { loop(server) }
+                        launch { alertLoop(server) }
+                    }
+                    return
+                }
+                Log.w(TAG, "stream (${server.name}): ${e.message}")
+                when (val decision = RetryPolicy.decide(e, backoff)) {
+                    RetryPolicy.Decision.GiveUp -> {
+                        reportTrouble(server, getString(R.string.service_token_rejected))
+                        return
+                    }
+                    is RetryPolicy.Decision.Wait -> {
+                        wait = decision.waitMs
+                        backoff = decision.nextBackoff
+                        if ((e as? HttpStatusException)?.isThrottled == true) {
+                            reportTrouble(server, getString(R.string.service_rate_limited))
+                        }
+                    }
+                }
+            }
+            delay(wait)
         }
     }
 
