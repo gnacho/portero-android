@@ -10,6 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -126,6 +129,7 @@ fun PlayerSurface(
     token: String,
     modifier: Modifier = Modifier,
     communication: Boolean = false,
+    muted: Boolean = false,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // attempt bumps on every retry; each one asks go2rtc for a new HLS session.
@@ -136,7 +140,20 @@ fun PlayerSurface(
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(500, 3000, 300, 300)
             .build()
-        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply { playWhenReady = true }
+        ExoPlayer.Builder(context).setLoadControl(loadControl).build().apply {
+            playWhenReady = true
+            // Silent until told otherwise: the stream carries the doorbell's
+            // microphone, and a player that starts audible is heard before
+            // anybody answered (#106).
+            volume = if (muted) 0f else 1f
+        }
+    }
+    // Never audible while the app is not in front: leaving the screen or
+    // turning it off must not keep the street sounding in the room.
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(player, muted, inFront) {
+        player.volume = if (muted || !inFront) 0f else 1f
     }
     // While the user talks, the door's voice plays as call audio: the echo canceller
     // only knows what to remove from the microphone when it hears it there (#59).

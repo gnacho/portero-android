@@ -54,6 +54,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import app.portero.R
 import app.portero.data.DoorBadge
 import app.portero.data.DoorStatus
@@ -150,6 +153,12 @@ fun CallScreen(
     // that waits for a tap instead of starting on its own.
     // A token that may only open cannot watch at all: it gets the last picture.
     var watching by remember { mutableStateOf(!sleeps && !limited) }
+    // The door's microphone stays silent until the call is answered here: a
+    // ring lights up the screen, it does not open the street to the room.
+    // Answering is the doorbell's button, never an automatic volume.
+    var answeredHere by remember { mutableStateOf(false) }
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val inFront = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val talking = !ringing && (state.microphone || state.callState == "onCall")
     var since by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(talking) { since = if (talking) System.currentTimeMillis() else null }
@@ -204,7 +213,12 @@ fun CallScreen(
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
             if (watching) {
                 ZoomableBox(Modifier.fillMaxSize()) {
-                    PlayerSurface(url = url, token = token, communication = state.microphone)
+                    PlayerSurface(
+                        url = url,
+                        token = token,
+                        communication = state.microphone,
+                        muted = !doorAudioAudible(answeredHere, inForeground = inFront),
+                    )
                 }
                 if (!simulated) RecordControl(url, token, Modifier.align(Alignment.TopStart))
             } else {
@@ -287,7 +301,10 @@ fun CallScreen(
                     Ink,
                     // A reply that is playing has already answered.
                     (!state.busy && !state.reply.active) || simulated,
-                    onAnswer,
+                    {
+                        answeredHere = true
+                        onAnswer()
+                    },
                     Modifier.weight(1f),
                 )
             } else {
@@ -319,6 +336,14 @@ fun CallScreen(
         }
     }
 }
+
+/**
+ * Whether the doorbell's microphone may be heard on the phone. Only after
+ * answering on this screen: a ring lights up and stays silent until then, and
+ * the player already mutes itself whenever the app is not in front.
+ */
+internal fun doorAudioAudible(answeredHere: Boolean, inForeground: Boolean): Boolean =
+    answeredHere && inForeground
 
 /** "Mensaje": the quick replies (#60) in a menu, or what is playing now. */
 @Composable
