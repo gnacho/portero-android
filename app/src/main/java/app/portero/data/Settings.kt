@@ -34,7 +34,16 @@ data class Server(
     val silent: Boolean = false,
     /** Motion and door notifications from this door. */
     val alerts: Boolean = true,
+    /**
+     * Quiet hours in minutes since midnight; negative means off. Inside the
+     * range nothing sounds or buzzes for this door: calls and alerts still
+     * show, without tone.
+     */
+    val quietFrom: Int = -1,
+    val quietTo: Int = -1,
 ) {
+    /** Whether [minuteOfDay] falls inside this door's quiet hours. */
+    fun quietAt(minuteOfDay: Int): Boolean = QuietHours.active(quietFrom, quietTo, minuteOfDay)
     val configured: Boolean get() = baseUrl.isNotBlank() && token.isNotBlank()
 
     val admin: Boolean get() = configured && adminToken.isNotBlank()

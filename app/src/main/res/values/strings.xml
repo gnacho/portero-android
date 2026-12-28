@@ -7,6 +7,7 @@
     <string name="quiet_hint">Android obliga a mostrar un aviso mientras portero escucha al timbre. Desactiva el canal «Portero conectado» y desaparece; el timbre sigue sonando.</string>
     <string name="channel_trouble">Problemas de conexión</string>
     <string name="channel_alerts">Avisos del portero</string>
+    <string name="channel_alerts_quiet">Avisos (sin sonido)</string>
     <string name="call_ringing">Llaman a la puerta</string>
     <string name="call_test_ringing">Prueba del timbre</string>
     <string name="call_answer">Contestar</string>
@@ -260,6 +261,11 @@
     <string name="settings_silent">Silenciar llamadas</string>
     <string name="settings_silent_on">La llamada aparece sin tono ni vibración</string>
     <string name="settings_silent_off">Suena con tono y vibración</string>
+    <string name="settings_quiet">Horario de silencio</string>
+    <string name="settings_quiet_off">Suena como siempre</string>
+    <string name="settings_quiet_on">Sin tono ni vibración de %1$s a %2$s</string>
+    <string name="settings_quiet_from">Desde</string>
+    <string name="settings_quiet_to">Hasta</string>
     <string name="settings_ring_volume">Volumen del tono</string>
     <string name="settings_percent">%1$d %%</string>
     <string name="settings_alerts">Notificaciones</string>

@@ -29,6 +29,7 @@ import app.portero.data.Capabilities
 import app.portero.data.CallEvent
 import app.portero.data.DoorbellAlert
 import app.portero.data.HttpStatusException
+import app.portero.data.QuietHours
 import app.portero.data.LiveEvent
 import app.portero.data.Server
 import kotlinx.coroutines.CoroutineScope
@@ -319,6 +320,12 @@ class CallService : Service() {
         }
     }
 
+    /** Quiet hours for this door: nothing sounds or buzzes inside the slot. */
+    private fun quietNow(server: Server): Boolean {
+        val now = java.time.LocalTime.now()
+        return server.quietAt(now.hour * 60 + now.minute)
+    }
+
     private fun onAlert(server: Server, alert: DoorbellAlert) {
         val base = server.normalizedBase()
         if (!alertGate.admit(base, alert, System.currentTimeMillis())) return
@@ -328,9 +335,11 @@ class CallService : Service() {
         }
         Log.i(TAG, "alert ${server.name} type=${alert.type} major=${alert.major} minor=${alert.minor}")
         // Notifications off for this door: Activity still gets it, no notification (#69).
-        if (!(live[base] ?: server).alerts) return
+        val current = live[base] ?: server
+        if (!current.alerts) return
         val title = server.name.ifBlank { getString(R.string.app_name) }
-        val notification = Notification.Builder(this, CHANNEL_ALERTS)
+        val channel = if (quietNow(current)) CHANNEL_ALERTS_QUIET else CHANNEL_ALERTS
+        val notification = Notification.Builder(this, channel)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle(title)
             .setContentText(listOf(alert.clock, alert.label).filter { it.isNotBlank() }.joinToString(" · "))
@@ -428,7 +437,8 @@ class CallService : Service() {
 
         acquireWakeLock()
         // "Silenciar llamadas": the call screen and notification, no tone or buzz (#69).
-        if (!server.silent) {
+        // Quiet hours do the same inside their slot, calls and alerts alike.
+        if (!server.silent && !quietNow(server)) {
             playRingtone(server.ringVolume)
             vibrate()
         }
@@ -629,10 +639,20 @@ class CallService : Service() {
             getString(R.string.channel_alerts),
             NotificationManager.IMPORTANCE_DEFAULT,
         )
+        // Alerts posted inside quiet hours: they appear, without tone or buzz.
+        val quietAlerts = NotificationChannel(
+            CHANNEL_ALERTS_QUIET,
+            getString(R.string.channel_alerts_quiet),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+        }
         manager.createNotificationChannel(call)
         manager.createNotificationChannel(service)
         manager.createNotificationChannel(trouble)
         manager.createNotificationChannel(alerts)
+        manager.createNotificationChannel(quietAlerts)
     }
 
     private fun canUseFullScreenIntent(): Boolean =
@@ -660,6 +680,7 @@ class CallService : Service() {
         const val CHANNEL_SERVICE = "service_quiet"
         private const val CHANNEL_TROUBLE = "service_trouble"
         private const val CHANNEL_ALERTS = "doorbell_alerts"
+        private const val CHANNEL_ALERTS_QUIET = "doorbell_alerts_quiet"
         private const val ALERT_NOTIFICATION_BASE = 1_000
         private const val SERVICE_NOTIFICATION_ID = 10
         private const val CALL_NOTIFICATION_BASE = 200_000
