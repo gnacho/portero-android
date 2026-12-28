@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NotificationsOff
+import app.portero.data.QuietHours
 import app.portero.data.ServerInfo
 import app.portero.data.StationAudio
 import app.portero.BuildConfig
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -47,6 +49,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -115,6 +119,12 @@ fun DoorSettingsScreen(
     var ringVolume by remember { mutableFloatStateOf(initial.ringVolume.toFloat()) }
     var silent by remember { mutableStateOf(initial.silent) }
     var alerts by remember { mutableStateOf(initial.alerts) }
+    var quietOn by remember {
+        mutableStateOf(initial.quietFrom >= 0 && initial.quietTo >= 0 && initial.quietFrom != initial.quietTo)
+    }
+    var quietFrom by remember { mutableIntStateOf(if (initial.quietFrom >= 0) initial.quietFrom else QuietHours.DEFAULT_FROM) }
+    var quietTo by remember { mutableIntStateOf(if (initial.quietTo >= 0) initial.quietTo else QuietHours.DEFAULT_TO) }
+    var quietPicking by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<Found?>(null) }
     var caps by remember { mutableStateOf(if (isNew) null else Capabilities.of(initial)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -136,6 +146,8 @@ fun DoorSettingsScreen(
         ringVolume = ringVolume.roundToInt(),
         silent = silent,
         alerts = alerts,
+        quietFrom = if (quietOn) quietFrom else QuietHours.OFF,
+        quietTo = if (quietOn) quietTo else QuietHours.OFF,
     )
 
     // An existing door asks again, in case the server changed since start.
@@ -311,8 +323,38 @@ fun DoorSettingsScreen(
                             }
                         }
                     }
-                    if (canAlert) {
+                    if (canRing || canAlert) {
                         if (canRing) SectionDivider()
+                        OptionRow(
+                            icon = Icons.Filled.NotificationsOff,
+                            title = stringResource(R.string.settings_quiet),
+                            hint = if (quietOn) {
+                                stringResource(R.string.settings_quiet_on, QuietHours.format(quietFrom), QuietHours.format(quietTo))
+                            } else {
+                                stringResource(R.string.settings_quiet_off)
+                            },
+                            onClick = { quietOn = !quietOn },
+                            trailing = { Switch(checked = quietOn, onCheckedChange = { quietOn = it }) },
+                        )
+                        if (quietOn) {
+                            SectionDivider()
+                            OptionRow(
+                                icon = null,
+                                title = stringResource(R.string.settings_quiet_from),
+                                hint = QuietHours.format(quietFrom),
+                                onClick = { quietPicking = "from" },
+                            )
+                            SectionDivider()
+                            OptionRow(
+                                icon = null,
+                                title = stringResource(R.string.settings_quiet_to),
+                                hint = QuietHours.format(quietTo),
+                                onClick = { quietPicking = "to" },
+                            )
+                        }
+                    }
+                    if (canAlert) {
+                        SectionDivider()
                         OptionRow(
                             icon = Icons.Filled.Notifications,
                             title = stringResource(R.string.settings_alerts),
@@ -526,6 +568,34 @@ fun DoorSettingsScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+
+    quietPicking?.let { which ->
+        QuietTimeDialog(
+            title = stringResource(if (which == "from") R.string.settings_quiet_from else R.string.settings_quiet_to),
+            minutes = if (which == "from") quietFrom else quietTo,
+            onDismiss = { quietPicking = null },
+            onPick = { picked ->
+                if (which == "from") quietFrom = picked else quietTo = picked
+                quietPicking = null
+            },
+        )
+    }
+}
+
+/** Picks one hour: the quiet slot's start or end, always 24 h. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuietTimeDialog(title: String, minutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val state = rememberTimePickerState(initialHour = minutes / 60, initialMinute = minutes % 60, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { TimePicker(state = state) },
+        confirmButton = {
+            TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text(stringResource(R.string.action_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }
 
 /** A server value shown read only: label on the left, value on the right. */
