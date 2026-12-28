@@ -74,6 +74,8 @@ data class Server(
 
     fun alertsUrl(): String = normalizedBase() + "/api/alerts"
 
+    fun streamUrl(): String = normalizedBase() + "/api/stream"
+
     fun historyUrl(limit: Int = 20, major: Int = 0): String =
         normalizedBase() + "/api/history?limit=" + limit + "&major=" + major
 
