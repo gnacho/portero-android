@@ -30,6 +30,15 @@ import okhttp3.RequestBody
 import okio.BufferedSink
 import kotlin.coroutines.resume
 
+/**
+ * After the answer action succeeded, open the microphone unless one is already
+ * on or a quick reply holds the channel. Opening it with the answer, while the
+ * station still reports ringing, is refused as busy and the visitor never hears
+ * the phone (#113).
+ */
+internal fun shouldOpenTalkAfterAnswer(microphone: Boolean, replyActive: Boolean): Boolean =
+    !microphone && !replyActive
+
 class CallViewModel(
     private val api: PorteroApi,
     private val server: Server,
@@ -150,21 +159,28 @@ class CallViewModel(
     // visitor talks into a silent intercom while only this side knows the call
     // is up, and at the door nobody goes looking for a second button.
     //
-    // Neither half waits for the other. startTalk is local and immediate: the
-    // recorder opens or it does not, and the result only changes what the
-    // screen says afterwards. Chaining the action behind audio setup was the
-    // mistake made and fixed on the web in gnacho/portero#57.
+    // The answer goes first and the microphone opens once it succeeded: while
+    // the station still reports ringing it refuses the two-way audio channel
+    // (deviceBusy, 409) and nobody retries, so the call stayed up without the
+    // microphone (#113). Quick replies already use this order: answer, then
+    // audio. Audio setup itself is local and immediate and never blocks the
+    // action (the mistake fixed on the web in gnacho/portero#57 was the
+    // reverse: chaining the action behind audio setup).
     fun answer() {
         if (_state.value.busy) return
-        val listening = _state.value.microphone || startTalk()
         app.portero.data.ActivityLog.markAnswered(server.normalizedBase())
         action(
             CallAction.ANSWER,
             // A microphone that will not open is worth saying, but it is not a
             // failed answer: the call is up and the visitor can be heard.
-            success = if (listening) "Llamada contestada" else "Llamada contestada, sin micrófono",
+            success = "Llamada contestada",
             // An answer that did not arrive leaves no channel to talk into.
             onFailure = { stopTalk("answer failed") },
+            onSuccess = {
+                if (shouldOpenTalkAfterAnswer(_state.value.microphone, _state.value.reply.active)) {
+                    if (!startTalk()) _state.value = _state.value.copy(message = "Llamada contestada, sin micrófono")
+                }
+            },
         )
     }
 
@@ -195,7 +211,12 @@ class CallViewModel(
 
     fun closeDoor() = action(CallAction.CLOSE)
 
-    private fun action(action: CallAction, success: String? = null, onFailure: (Throwable) -> Unit = {}) {
+    private fun action(
+        action: CallAction,
+        success: String? = null,
+        onFailure: (Throwable) -> Unit = {},
+        onSuccess: () -> Unit = {},
+    ) {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, message = null)
         viewModelScope.launch {
@@ -218,6 +239,7 @@ class CallViewModel(
                     else -> "Llamada contestada"
                 },
             )
+            if (error == null) onSuccess()
         }
     }
 
