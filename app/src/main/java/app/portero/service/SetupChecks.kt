@@ -10,16 +10,21 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import app.portero.data.LocalNetwork
+import app.portero.data.Server
 import app.portero.data.SetupItem
 import app.portero.data.SetupStatus
+import app.portero.ui.localNetworkBlocked
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Reads what the phone grants today and opens the page that changes it. */
 object SetupChecks {
 
     /** Bump when a step is added, so upgraded phones see the checklist once more. */
-    const val REVISION = 1
+    const val REVISION = 2
 
-    fun read(context: Context, vendorConfirmed: Boolean): SetupStatus {
+    suspend fun read(context: Context, vendorConfirmed: Boolean, servers: List<Server>): SetupStatus {
         val notifications = context.getSystemService(NotificationManager::class.java)
         val power = context.getSystemService(PowerManager::class.java)
         return SetupStatus(
@@ -37,6 +42,11 @@ object SetupChecks {
             battery = power?.isIgnoringBatteryOptimizations(context.packageName) == true,
             vendorAutostart = if (VendorAutostart.targets(Build.MANUFACTURER).isNotEmpty()) vendorConfirmed else null,
             microphone = granted(context, Manifest.permission.RECORD_AUDIO, 0),
+            localNetwork = if (Build.VERSION.SDK_INT >= LocalNetwork.SINCE_SDK && onLocalNetwork(servers)) {
+                !localNetworkBlocked(context)
+            } else {
+                null
+            },
         )
     }
 
@@ -45,6 +55,8 @@ object SetupChecks {
         SetupItem.NOTIFICATIONS ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null
         SetupItem.MICROPHONE -> Manifest.permission.RECORD_AUDIO
+        SetupItem.LOCAL_NETWORK ->
+            if (Build.VERSION.SDK_INT >= LocalNetwork.SINCE_SDK) Manifest.permission.ACCESS_LOCAL_NETWORK else null
         else -> null
     }
 
@@ -68,7 +80,7 @@ object SetupChecks {
                 VendorAutostart.open(context, Build.MANUFACTURER)
                 return
             }
-            SetupItem.MICROPHONE -> null
+            SetupItem.MICROPHONE, SetupItem.LOCAL_NETWORK -> null
         } ?: Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
         val launched = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
         if (!launched) {
@@ -79,6 +91,10 @@ object SetupChecks {
                 )
             }
         }
+    }
+
+    private suspend fun onLocalNetwork(servers: List<Server>): Boolean = withContext(Dispatchers.IO) {
+        servers.any { it.configured && LocalNetwork.isLocal(it.baseUrl) }
     }
 
     private fun granted(context: Context, permission: String, sinceSdk: Int): Boolean =

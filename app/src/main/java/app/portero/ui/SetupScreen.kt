@@ -127,6 +127,7 @@ private fun titleOf(item: SetupItem): Int = when (item) {
     SetupItem.BATTERY -> R.string.setup_battery
     SetupItem.VENDOR_AUTOSTART -> R.string.background_title
     SetupItem.MICROPHONE -> R.string.setup_microphone
+    SetupItem.LOCAL_NETWORK -> R.string.setup_local_network
 }
 
 private fun hintOf(item: SetupItem): Int = when (item) {
@@ -135,4 +136,5 @@ private fun hintOf(item: SetupItem): Int = when (item) {
     SetupItem.BATTERY -> R.string.setup_battery_hint
     SetupItem.VENDOR_AUTOSTART -> R.string.background_hint
     SetupItem.MICROPHONE -> R.string.setup_microphone_hint
+    SetupItem.LOCAL_NETWORK -> R.string.setup_local_network_hint
 }
