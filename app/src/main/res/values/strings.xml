@@ -70,6 +70,9 @@
     <string name="share_add_text">¿Añadir «%1$s» (%2$s)? Solo añádelo si te lo ha enviado alguien de confianza.</string>
     <string name="share_add_failed">No se pudo conectar: %1$s</string>
     <string name="share_add_confirm">Añadir</string>
+    <string name="share_update_title">Ya tienes este portero</string>
+    <string name="share_update_text">¿Actualizar el nombre y el token de «%1$s» (%2$s)? El resto de sus ajustes se conserva. Hazlo solo si te lo ha enviado alguien de confianza.</string>
+    <string name="share_update_confirm">Actualizar</string>
     <string name="people_title">Personas y tarjetas</string>
     <string name="people_empty">No hay personas dadas de alta en el portero.</string>
     <string name="people_error">No se pudo leer el portero: %1$s</string>
