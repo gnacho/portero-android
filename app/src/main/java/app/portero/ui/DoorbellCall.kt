@@ -1,5 +1,6 @@
 package app.portero.ui
 
+import android.app.KeyguardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +41,8 @@ fun DoorbellCall(
     modifier: Modifier = Modifier,
     allDoors: List<Door> = emptyList(),
     onAttend: (Door) -> Unit = {},
+    /** Over the lock screen: close by itself when the call is over and nobody does. */
+    closeUnattended: Boolean = false,
 ) {
     val context = LocalContext.current
     val server = door.server
@@ -80,6 +83,17 @@ fun DoorbellCall(
         onClose()
     }
     BackHandler(onBack = close)
+    if (closeUnattended) {
+        LaunchedEffect(vm) {
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            // The live values: what the composition collected stops with the screen off.
+            awaitUnattended(
+                locked = { keyguard?.isKeyguardLocked == true },
+                inUse = { callInUse(vm.state.value, door.key in Ringing.state.value.doors) },
+            )
+            close()
+        }
+    }
 
     CallScreen(
         title = door.title,
