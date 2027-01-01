@@ -55,6 +55,10 @@ class CallViewModel(
 
     private val mic = MicStreamer()
     private var talkCall: Call? = null
+
+    @Volatile
+    private var talkId = 0
+
     private var replyJob: Job? = null
     private var replyCall: Call? = null
     private var pollJob: Job? = null
@@ -295,7 +299,10 @@ class CallViewModel(
         }
         if (!mic.start()) return false
         _state.value = _state.value.copy(microphone = true)
+        val id = ++talkId
         talkCall = api.startTalk(server, mic.body()) { error ->
+            // The end of an earlier talk says nothing about the one on now.
+            if (id != talkId) return@startTalk
             mic.stop()
             talkCall = null
             _state.value = _state.value.copy(

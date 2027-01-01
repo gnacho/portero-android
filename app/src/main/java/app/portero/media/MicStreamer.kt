@@ -7,7 +7,6 @@ import android.media.audiofx.AcousticEchoCanceler
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
 import okio.BufferedSink
-import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 
 /**
@@ -25,7 +24,8 @@ class MicStreamer {
 
     val isRunning: Boolean get() = running
 
-    private val frames = LinkedBlockingQueue<ByteArray>(64)
+    /** One per talk: a request still ending must not take the audio of the next one. */
+    private var frames = FrameQueue()
 
     fun start(): Boolean {
         if (running) return true
@@ -59,6 +59,8 @@ class MicStreamer {
         android.util.Log.i("MicStreamer", "start: source=VOICE_COMMUNICATION rate=$SAMPLE_RATE buffer=$size")
         recorder = record
         running = true
+        val queue = FrameQueue()
+        frames = queue
         record.startRecording()
         worker = thread(name = "mic-streamer") {
             val buffer = ByteArray(320) // 20 ms at 8 kHz, 16 bit
@@ -66,8 +68,7 @@ class MicStreamer {
                 val read = record.read(buffer, 0, buffer.size)
                 if (read > 0) {
                     val ulaw = Ulaw.encode(buffer, read)
-                    if (frames.remainingCapacity() == 0) frames.poll()
-                    frames.offer(ulaw)
+                    queue.add(ulaw)
                 }
             }
         }
@@ -78,7 +79,6 @@ class MicStreamer {
         if (!running) return
         android.util.Log.i("MicStreamer", "stop")
         running = false
-        frames.offer(ByteArray(0))
         worker?.join(500)
         worker = null
         recorder?.let {
@@ -88,10 +88,12 @@ class MicStreamer {
         recorder = null
         aec?.release()
         aec = null
-        frames.clear()
+        frames.end()
     }
 
-    fun body(): RequestBody = object : RequestBody() {
+    fun body(): RequestBody = body(frames)
+
+    private fun body(queue: FrameQueue): RequestBody = object : RequestBody() {
         override fun contentType() = "audio/basic".toMediaType()
 
         // A live microphone stream can not be replayed: tell OkHttp so it does
@@ -100,8 +102,7 @@ class MicStreamer {
 
         override fun writeTo(sink: BufferedSink) {
             while (true) {
-                val frame = frames.take()
-                if (frame.isEmpty()) break
+                val frame = queue.next() ?: break
                 sink.write(frame)
                 sink.flush()
             }
