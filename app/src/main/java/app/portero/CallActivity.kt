@@ -62,6 +62,7 @@ class CallActivity : ComponentActivity() {
                                 door = it,
                                 stream = DEFAULT_DOORBELL_STREAM,
                                 allDoors = doors,
+                                closeUnattended = true,
                                 onAttend = { other -> requested = other.key },
                                 // Another door still ringing takes the screen; otherwise
                                 // closing leaves the user where they were, at the lock.
