@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * A test ring ("Probar el timbre") lives here too, marked as simulated: the
  * doorbell keeps reporting idle during a test, and that must not end it.
  */
-class RingBook {
+class RingBook(private val now: () -> Long = System::currentTimeMillis) {
 
     enum class Change {
         /** The first door started ringing: tone, full-screen call. */
@@ -29,6 +29,12 @@ class RingBook {
     /** Base URL to "simulated". */
     private val order = LinkedHashMap<String, Boolean>()
 
+    /**
+     * Rings that ended on this phone while the doorbell still reports them, with
+     * the time. The next event of the same ring must not start it again.
+     */
+    private val dismissed = HashMap<String, Long>()
+
     val doors: List<String> get() = order.keys.toList()
     val simulated: Set<String> get() = order.filterValues { it }.keys
 
@@ -43,32 +49,56 @@ class RingBook {
         event.ringing -> if (from in order) {
             order[from] = false
             Change.NONE
+        } else if (isDismissed(from)) {
+            Change.NONE
         } else {
             add(from, simulated = false)
         }
         // Anything that is not ringing ends that door's call, including onCall:
         // it may have been answered from the web UI or the indoor monitor.
-        order[from] == false -> remove(from)
-        else -> Change.NONE
+        else -> {
+            dismissed.remove(from)
+            if (order[from] == false) end(from) else Change.NONE
+        }
     }
 
     fun startTest(from: String): Change = if (from in order) Change.NONE else add(from, simulated = true)
 
+    /** The ring ends on this phone: answered, rejected or dismissed. */
     fun remove(from: String): Change {
+        if (order[from] == false) dismissed[from] = now()
+        return end(from)
+    }
+
+    private fun end(from: String): Change {
         if (order.remove(from) == null) return Change.NONE
         return if (order.isEmpty()) Change.LAST_ENDED else Change.ENDED
     }
 
     fun clear(): Change {
         if (order.isEmpty()) return Change.NONE
+        order.filterValues { simulated -> !simulated }.keys.forEach { dismissed[it] = now() }
         order.clear()
         return Change.LAST_ENDED
+    }
+
+    // The limit is for a stream that missed the end of the ring: the next visitor
+    // must not go unheard.
+    private fun isDismissed(from: String): Boolean {
+        val at = dismissed[from] ?: return false
+        if (now() - at in 0 until DISMISSED_MS) return true
+        dismissed.remove(from)
+        return false
     }
 
     private fun add(from: String, simulated: Boolean): Change {
         val first = order.isEmpty()
         order[from] = simulated
         return if (first) Change.FIRST else Change.ANOTHER
+    }
+
+    companion object {
+        const val DISMISSED_MS = 45_000L
     }
 }
 

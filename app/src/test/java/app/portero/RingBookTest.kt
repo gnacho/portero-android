@@ -88,4 +88,39 @@ class RingBookTest {
         assertEquals(Change.NONE, book.clear())
         assertEquals(Change.NONE, book.remove(a))
     }
+
+    @Test
+    fun `a dismissed ring does not start again until the door stops ringing`() {
+        val book = RingBook().apply { onEvent(event("ringing"), a); remove(a) }
+        assertEquals(Change.NONE, book.onEvent(event("ringing"), a))
+        assertTrue(book.doors.isEmpty())
+        assertEquals(Change.NONE, book.onEvent(event("idle"), a))
+        assertEquals(Change.FIRST, book.onEvent(event("ringing"), a))
+    }
+
+    @Test
+    fun `a ring nobody picked up does not start again either`() {
+        val book = RingBook().apply { onEvent(event("ringing"), a); clear() }
+        assertEquals(Change.NONE, book.onEvent(event("ringing"), a))
+    }
+
+    @Test
+    fun `dismissing one door leaves the others alone`() {
+        val book = RingBook().apply { onEvent(event("ringing"), a); remove(a) }
+        assertEquals(Change.FIRST, book.onEvent(event("ringing"), b))
+    }
+
+    @Test
+    fun `a missed end of the ring does not hide the next visitor`() {
+        var time = 0L
+        val book = RingBook { time }.apply { onEvent(event("ringing"), a); remove(a) }
+        time = RingBook.DISMISSED_MS
+        assertEquals(Change.FIRST, book.onEvent(event("ringing"), a))
+    }
+
+    @Test
+    fun `dismissing a test does not hide a real ring`() {
+        val book = RingBook().apply { startTest(a); remove(a) }
+        assertEquals(Change.FIRST, book.onEvent(event("ringing"), a))
+    }
 }
