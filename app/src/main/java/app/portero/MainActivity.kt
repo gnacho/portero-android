@@ -415,14 +415,21 @@ class MainActivity : ComponentActivity() {
                   }
 
                     sharedServer?.let { shared ->
+                        val existing = servers.firstOrNull { it.normalizedBase() == shared.normalizedBase() }
                         var adding by remember(shared) { mutableStateOf(false) }
                         var failure by remember(shared) { mutableStateOf<String?>(null) }
                         AlertDialog(
                             onDismissRequest = { if (!adding) sharedServer = null },
-                            title = { Text(stringResource(R.string.share_add_title)) },
+                            title = { Text(stringResource(if (existing == null) R.string.share_add_title else R.string.share_update_title)) },
                             text = {
                                 Column {
-                                    Text(stringResource(R.string.share_add_text, shared.name.ifBlank { "-" }, shared.baseUrl))
+                                    Text(
+                                        if (existing == null) {
+                                            stringResource(R.string.share_add_text, shared.name.ifBlank { "-" }, shared.baseUrl)
+                                        } else {
+                                            stringResource(R.string.share_update_text, existing.name.ifBlank { "-" }, shared.baseUrl)
+                                        },
+                                    )
                                     failure?.let {
                                         Spacer(Modifier.height(8.dp))
                                         Text(stringResource(R.string.share_add_failed, it), color = MaterialTheme.colorScheme.error)
@@ -436,7 +443,9 @@ class MainActivity : ComponentActivity() {
                                     scope.launch {
                                         val probe = runCatching { withContext(Dispatchers.IO) { app.api.devices(shared) } }
                                         if (probe.isSuccess) {
-                                            app.settings.upsert(shared)
+                                            val saved = app.settings.servers.first()
+                                                .firstOrNull { it.normalizedBase() == shared.normalizedBase() }
+                                            app.settings.upsert(ShareLink.merge(saved, shared))
                                             servers = app.settings.servers.first()
                                             reload += 1
                                             CallService.start(context)
@@ -446,7 +455,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         adding = false
                                     }
-                                }) { Text(stringResource(R.string.share_add_confirm)) }
+                                }) { Text(stringResource(if (existing == null) R.string.share_add_confirm else R.string.share_update_confirm)) }
                             },
                             dismissButton = {
                                 TextButton(enabled = !adding, onClick = { sharedServer = null }) {

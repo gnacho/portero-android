@@ -29,4 +29,21 @@ class ShareLinkTest {
         assertNull(ShareLink.parse("portero://add?url=file%3A%2F%2F%2Fetc&token=t"))
         assertNull(ShareLink.parse("portero://add?token=t"))
     }
+
+    @Test
+    fun aKnownDoorKeepsItsSettings() {
+        val mine = Server(
+            "Casa", "https://portero.example.com/", "old", adminToken = "admin", badge = "C", color = 3,
+            ring = false, ringVolume = 40, silent = true, alerts = false, quietFrom = 1320, quietTo = 420,
+        )
+        val shared = Server("Portal", "https://portero.example.com", "new")
+        assertEquals(mine.copy(name = "Portal", token = "new"), ShareLink.merge(mine, shared))
+        assertEquals("Casa", ShareLink.merge(mine, shared.copy(name = "")).name)
+    }
+
+    @Test
+    fun aNewDoorIsSavedAsShared() {
+        val shared = Server("Portal", "https://portero.example.com", "new")
+        assertEquals(shared, ShareLink.merge(null, shared))
+    }
 }

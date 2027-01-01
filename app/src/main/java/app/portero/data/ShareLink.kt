@@ -16,6 +16,13 @@ object ShareLink {
         PREFIX + listOf("name" to server.name, "url" to server.normalizedBase(), "token" to server.token)
             .joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
 
+    /**
+     * The server to save for a link. A door already on this phone only takes the
+     * new token and name: its admin token, plate and sound settings stay.
+     */
+    fun merge(existing: Server?, shared: Server): Server =
+        existing?.copy(name = shared.name.ifBlank { existing.name }, token = shared.token) ?: shared
+
     /** The server a link describes, or null when it is not a usable portero link. */
     fun parse(link: String?): Server? {
         if (link == null || !link.startsWith(PREFIX)) return null
