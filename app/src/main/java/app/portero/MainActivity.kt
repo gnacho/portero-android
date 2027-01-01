@@ -77,6 +77,7 @@ import app.portero.data.Capabilities
 import app.portero.ui.PeopleScreen
 import app.portero.ui.AccessScreen
 import app.portero.ui.HomeScreen
+import app.portero.ui.rememberLocalNetworkAccess
 import app.portero.ui.SettingsScreen
 import app.portero.update.InstallPermissionDialog
 import app.portero.update.UpdateDialog
@@ -113,7 +114,7 @@ class MainActivity : ComponentActivity() {
         val app = application as PorteroApp
         lifecycleScope.launch {
             val confirmed = app.settings.vendorAutostartConfirmed.first()
-            setupStatus = SetupChecks.read(this@MainActivity, confirmed)
+            setupStatus = SetupChecks.read(this@MainActivity, confirmed, app.settings.servers.first())
         }
     }
 
@@ -196,6 +197,7 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(servers) {
+                refreshSetup()
                 withContext(Dispatchers.IO) { Capabilities.refresh(app.api, servers) }
             }
 
@@ -416,6 +418,7 @@ class MainActivity : ComponentActivity() {
 
                     sharedServer?.let { shared ->
                         var adding by remember(shared) { mutableStateOf(false) }
+                        val localNetwork = rememberLocalNetworkAccess()
                         var failure by remember(shared) { mutableStateOf<String?>(null) }
                         AlertDialog(
                             onDismissRequest = { if (!adding) sharedServer = null },
@@ -434,6 +437,11 @@ class MainActivity : ComponentActivity() {
                                     adding = true
                                     failure = null
                                     scope.launch {
+                                        if (!localNetwork(shared)) {
+                                            failure = getString(R.string.local_network_denied)
+                                            adding = false
+                                            return@launch
+                                        }
                                         val probe = runCatching { withContext(Dispatchers.IO) { app.api.devices(shared) } }
                                         if (probe.isSuccess) {
                                             app.settings.upsert(shared)

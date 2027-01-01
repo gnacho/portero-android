@@ -56,4 +56,11 @@ class SetupStatusTest {
             status.blocking,
         )
     }
+
+    @Test
+    fun localNetworkBlocksOnlyWhereItApplies() {
+        assertEquals(listOf(SetupItem.LOCAL_NETWORK), allGood.copy(localNetwork = false).blocking)
+        assertTrue(allGood.copy(localNetwork = true).ready)
+        assertFalse(allGood.items.any { it.first == SetupItem.LOCAL_NETWORK })
+    }
 }

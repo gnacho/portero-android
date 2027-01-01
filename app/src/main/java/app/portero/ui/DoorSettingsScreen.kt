@@ -135,6 +135,9 @@ fun DoorSettingsScreen(
     var editAsk by remember { mutableIntStateOf(0) }
     var showCaps by remember { mutableStateOf(false) }
 
+    val localNetwork = rememberLocalNetworkAccess()
+    val localNetworkDenied = stringResource(R.string.local_network_denied)
+
     fun edited(): Server = initial.copy(
         name = name.trim(),
         baseUrl = url.trim(),
@@ -161,6 +164,10 @@ fun DoorSettingsScreen(
     /** Checks the server: devices answer means the token works; then its capabilities. */
     suspend fun probe(server: Server): Found? {
         error = null
+        if (!localNetwork(server)) {
+            error = localNetworkDenied
+            return null
+        }
         return runCatching {
             withContext(Dispatchers.IO) {
                 val devices = app.api.devices(server).size
