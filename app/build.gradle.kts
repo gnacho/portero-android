@@ -48,6 +48,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Only Google Play can read this block, and nobody else can reproduce it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
